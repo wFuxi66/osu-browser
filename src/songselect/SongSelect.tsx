@@ -1007,7 +1007,7 @@ const Carousel = forwardRef<{ page: (dir: 1 | -1) => void }, CarouselProps>(func
   const els = useRef(new Map<string, HTMLDivElement>());
   const scroll = useRef({ pos: 0, target: 0, init: false });
   const rightDrag = useRef(false);
-  // A finger drags the list; past a few pixels it is a scroll, not a tap on a panel.
+  // A finger or a held left button drags the list, like stable; past a few pixels it is a scroll, not a click on a panel.
   const fingerDrag = useRef<{ y0: number; from: number; lastY: number; lastT: number; v: number; moved: boolean } | null>(null);
   const draggedAt = useRef(-Infinity);
   const hovered = useRef<string | null>(null);
@@ -1123,7 +1123,7 @@ const Carousel = forwardRef<{ page: (dir: 1 | -1) => void }, CarouselProps>(func
       ref={wrap}
       onWheel={(e) => (scroll.current.target += e.deltaY * (e.deltaMode === 1 ? 30 : 1))}
       onPointerDown={(e) => {
-        if (e.pointerType === 'touch') {
+        if (e.pointerType === 'touch' || e.button === 0) {
           fingerDrag.current = { y0: e.clientY, from: scroll.current.pos, lastY: e.clientY, lastT: e.timeStamp, v: 0, moved: false };
           return;
         }
@@ -1134,8 +1134,10 @@ const Carousel = forwardRef<{ page: (dir: 1 | -1) => void }, CarouselProps>(func
         }
       }}
       onPointerMove={(e) => {
+        // The button was let go outside the list before the drag began (the pointer is only captured once it moves).
+        if (fingerDrag.current && e.pointerType !== 'touch' && !(e.buttons & 1)) fingerDrag.current = null;
         const f = fingerDrag.current;
-        if (f && e.pointerType === 'touch') {
+        if (f) {
           if (!f.moved && Math.abs(e.clientY - f.y0) > 8) {
             f.moved = true;
             (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -1154,7 +1156,7 @@ const Carousel = forwardRef<{ page: (dir: 1 | -1) => void }, CarouselProps>(func
         rightDrag.current = false;
         const f = fingerDrag.current;
         fingerDrag.current = null;
-        if (f?.moved && e.pointerType === 'touch') {
+        if (f?.moved) {
           // Fling: keep going for about a third of a second's worth of the release speed.
           scroll.current.target += f.v * 350;
           draggedAt.current = e.timeStamp;

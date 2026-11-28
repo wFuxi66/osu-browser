@@ -2,6 +2,7 @@
 // has that the running one doesn't, so add a line with each change worth telling players about (the build puts
 // this list in the service worker too). Lines are matched by their text: don't reword one that has shipped.
 export const CHANGELOG: string[] = [
+  'Song select: hold the left mouse button and drag to scroll the list, like stable (right-click still jumps to that spot).',
   'Saving maps keeps working on iPhone after the app was in the background, and settings keep saving after thousands of local plays.',
   'Editor (mania and catch): holding the left button near the top or bottom edge scrolls through the song, so you can drag-select or move notes further than the screen shows.',
   'On iPhone and iPad, lowering the music volume really lowers it now, and 0% is silent (it still played at full volume on recent iOS).',

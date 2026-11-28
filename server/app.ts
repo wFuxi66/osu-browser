@@ -189,6 +189,18 @@ export function createApp() {
     );
   });
 
+  // One difficulty's .osu as osu! has it now, for song select's "Update to latest version": osu.ppy.sh sends no
+  // CORS header, and mirrors can lag days behind an update. Only a numeric id goes into the fixed URL.
+  app.get('/api/osu/:id', async (c) => {
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.text('Invalid beatmap id', 400);
+    const res = await fetch(`https://osu.ppy.sh/osu/${id}`);
+    // Bytes as osu! sent them: the browser checks their MD5 against osu!'s checksum.
+    const bytes = res.ok ? new Uint8Array(await res.arrayBuffer()) : new Uint8Array();
+    if (!new TextDecoder().decode(bytes.subarray(0, 64)).includes('osu file format')) return c.text('osu! has no such beatmap', 404);
+    return c.body(bytes, 200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=60, s-maxage=60' });
+  });
+
   // The logged-in user's uploaded sets (and the sets they made guest difficulties for), for "My beatmaps" in
   // the osu!direct panel. Same shape as osu.direct's search results, plus which list each set came from.
   app.get('/api/me/beatmapsets', async (c) => {

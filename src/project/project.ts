@@ -22,7 +22,7 @@ export interface DifficultySource {
   savedMd5: string;
 }
 
-function imported(bytes: Uint8Array): Difficulty {
+export function imported(bytes: Uint8Array): Difficulty {
   const beatmap = parseOsu(new TextDecoder().decode(bytes));
   return { id: uid(), beatmap, source: { md5: md5(bytes), savedMd5: md5Text(serializeBeatmap(beatmap)) } };
 }

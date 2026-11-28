@@ -1,9 +1,20 @@
 // Getting beatmaps into the app: dropped/picked files, folders and osu.ppy.sh links.
 import { editor } from '../editor/store';
-import { md5Text } from '../osu/md5';
+import { md5, md5Text } from '../osu/md5';
 import { serializeBeatmap } from '../osu/serializer';
 import { cloud } from './cloud';
-import { createProjectFromAudio, importLooseFiles, importOsz, keepDifficultyIds, type Project } from './project';
+import {
+  checksumOf,
+  createProjectFromAudio,
+  findFile,
+  imported,
+  importLooseFiles,
+  importOsz,
+  keepDifficultyIds,
+  sortDifficulties,
+  type Difficulty,
+  type Project,
+} from './project';
 import { onlineSet, type OnlineSet } from './online';
 import { listProjectsLocal, loadProjectLocal, saveProjectLocal, trashProjectLocal } from './storage';
 import { originOf, setIdOf } from './syncpack';
@@ -103,26 +114,82 @@ export async function projectFromLink(link: string, onProgress?: (fraction: numb
   return p;
 }
 
+/** A difficulty's .osu as osu! has it now (`checksum`), or null if nowhere serves that version. */
+async function latestOsu(beatmapId: number, checksum: string): Promise<Uint8Array | null> {
+  // Our proxy of osu.ppy.sh first; the mirrors' copies may be old, which the checksum catches.
+  for (const url of [`/api/osu/${beatmapId}`, `https://catboy.best/osu/${beatmapId}`, `https://osu.direct/api/osu/${beatmapId}`]) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) continue;
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      if (md5(bytes) === checksum) return bytes;
+    } catch {
+      // try the next one
+    }
+  }
+  return null;
+}
+
 /**
- * Song select's "Update to latest version": replaces a stored set with the version on osu! (downloaded from the
- * mirrors), dropping all local changes like stable does. Nothing changes if no mirror has that version yet.
+ * Like stable, when osu! has the same difficulties, only the .osu files are fetched: the set's audio, background
+ * and video stay. Null when the whole set has to be downloaded: a difficulty was added, a file the new version
+ * needs isn't here, or no source has the new .osu.
+ */
+async function latestDifficulties(p: Project, online: OnlineSet): Promise<Difficulty[] | null> {
+  const out: Difficulty[] = [];
+  for (const b of online.beatmaps) {
+    const d = p.difficulties.find((x) => x.beatmap.metadata.beatmapId === b.id);
+    if (!d) return null;
+    if (checksumOf(serializeBeatmap(d.beatmap), d.source) === b.checksum) {
+      out.push(d);
+      continue;
+    }
+    const bytes = await latestOsu(b.id, b.checksum);
+    if (!bytes) return null;
+    const next = imported(bytes);
+    // shortcut: only audio, background and video are checked, not storyboard sprites or custom hitsounds; a version
+    // that adds those plays without them until the .osz is dropped in. Upgrade if that turns up.
+    const { general, events } = next.beatmap;
+    for (const name of [general.audioFilename, events.background?.filename, events.video?.filename]) if (name && !findFile(p, name)) return null;
+    next.id = d.id;
+    out.push(next);
+  }
+  sortDifficulties(out);
+  return out;
+}
+
+/**
+ * Song select's "Update to latest version": replaces a stored set with the version on osu!, dropping all local
+ * changes like stable does. Nothing changes if no source has that version yet.
  */
 export async function updateToLatest(projectId: string, setId: number, onProgress?: (fraction: number) => void): Promise<Project> {
   const online = await onlineSet(setId, true);
   if (!online) throw new Error('This beatmap set is no longer on osu!.');
-  const { project: latest, current } = await downloadSet(setId, online, onProgress);
-  if (!current) {
-    throw new Error("The download mirrors don't have the latest version of this set yet, so nothing was changed. Try again in a while, or download it on osu! and drop the .osz here.");
+  const before = await loadProjectLocal(projectId);
+  if (!before) throw new Error('This beatmap is no longer in song select.');
+  const quick = await latestDifficulties(before, online);
+  let latest: Project | null = null;
+  if (!quick) {
+    const r = await downloadSet(setId, online, onProgress);
+    if (!r.current) {
+      throw new Error("The download mirrors don't have the latest version of this set yet, so nothing was changed. Try again in a while, or download it on osu! and drop the .osz here.");
+    }
+    latest = r.project;
   }
   const p = await loadProjectLocal(projectId);
   if (!p) throw new Error('This beatmap is no longer in song select.');
   // The download runs in the background: saving a set opened meanwhile would undo the update.
   if (editor.project?.id === projectId) throw new Error('It was opened in the editor while downloading, so nothing was changed. Close it and update again.');
-  fillSetId(latest, setId);
-  keepDifficultyIds(latest, p.difficulties);
-  p.files = latest.files;
-  p.difficulties = latest.difficulties;
-  p.origin = await originOf(setId, latest.files);
+  if (latest) {
+    fillSetId(latest, setId);
+    keepDifficultyIds(latest, p.difficulties);
+    p.files = latest.files;
+    p.difficulties = latest.difficulties;
+    p.origin = await originOf(setId, latest.files);
+  } else {
+    p.difficulties = quick!;
+    fillSetId(p, setId);
+  }
   p.updatedAt = Date.now();
   await saveProjectLocal(p);
   return p;

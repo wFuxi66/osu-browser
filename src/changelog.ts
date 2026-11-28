@@ -2,6 +2,7 @@
 // has that the running one doesn't, so add a line with each change worth telling players about (the build puts
 // this list in the service worker too). Lines are matched by their text: don't reword one that has shipped.
 export const CHANGELOG: string[] = [
+  'Song select: "Update to latest version" is near instant when only the difficulties changed, like stable: it fetches just the new .osu files straight from osu! (so it works even when the mirrors are behind), keeping the audio, background and video it already has.',
   'Song select: hold the left mouse button and drag to scroll the list, like stable (right-click still jumps to that spot).',
   'Saving maps keeps working on iPhone after the app was in the background, and settings keep saving after thousands of local plays.',
   'Editor (mania and catch): holding the left button near the top or bottom edge scrolls through the song, so you can drag-select or move notes further than the screen shows.',

@@ -23,7 +23,7 @@ import type { PlayfieldMode } from './types';
 
 type Drag =
   | { kind: 'move'; startTime: number; startX: number; originals: Map<number, HitObject>; moved: boolean }
-  | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; additive: boolean }
+  | { kind: 'box'; x0: number; t0: number; x1: number; y1: number; additive: boolean }
   | { kind: 'banana'; start: number; end: number };
 
 export class CatchMode implements PlayfieldMode {
@@ -187,7 +187,7 @@ export class CatchMode implements PlayfieldMode {
       this.drawFruitShape(ctx, this.sx(x), this.yAtTime(time, t), r, { r: 255, g: 255, b: 255 }, 0.45);
     }
     if (this.drag?.kind === 'box') {
-      const d = this.drag;
+      const d = { ...this.drag, y0: this.yAtTime(this.drag.t0, t) };
       ctx.fillStyle = 'rgba(255,255,255,0.08)';
       ctx.strokeStyle = 'rgba(255,255,255,0.7)';
       ctx.lineWidth = 1;
@@ -381,7 +381,7 @@ export class CatchMode implements PlayfieldMode {
     const tool = editor.tool;
     if (tool === 'select' || hit) {
       if (!hit) {
-        this.drag = { kind: 'box', x0: x, y0: y, x1: x, y1: y, additive: this.mods.ctrl || this.mods.shift };
+        this.drag = { kind: 'box', x0: x, t0: this.timeAtY(y, t), x1: x, y1: y, additive: this.mods.ctrl || this.mods.shift };
         if (!this.drag.additive) editor.clearSelection();
         return;
       }
@@ -482,10 +482,11 @@ export class CatchMode implements PlayfieldMode {
     } else if (d.kind === 'box') {
       d.x1 = x;
       d.y1 = y;
+      const y0 = this.yAtTime(d.t0, t);
       const xa = this.osuX(Math.min(d.x0, d.x1));
       const xb = this.osuX(Math.max(d.x0, d.x1));
-      const ta = this.timeAtY(Math.max(d.y0, d.y1), t);
-      const tb = this.timeAtY(Math.min(d.y0, d.y1), t);
+      const ta = this.timeAtY(Math.max(y0, d.y1), t);
+      const tb = this.timeAtY(Math.min(y0, d.y1), t);
       const ids = new Set<number>();
       for (const c of this.objects()) if (c.kind !== 'tiny' && c.x >= xa && c.x <= xb && c.time >= ta && c.time <= tb) ids.add(c.parent.id);
       editor.select(ids, d.additive);
@@ -525,6 +526,10 @@ export class CatchMode implements PlayfieldMode {
       editor.addObject(o);
       editor.advanceAfterPlace(o);
     }
+  }
+
+  dragging() {
+    return !!this.drag;
   }
 
   pointerLeave() {

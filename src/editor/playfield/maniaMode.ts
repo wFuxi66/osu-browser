@@ -10,7 +10,7 @@ import type { PlayfieldMode } from './types';
 type Drag =
   | { kind: 'place'; column: number; start: number; end: number }
   | { kind: 'move'; startTime: number; startCol: number; originals: Map<number, { time: number; endTime?: number; col: number }>; moved: boolean }
-  | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; additive: boolean };
+  | { kind: 'box'; x0: number; t0: number; x1: number; y1: number; additive: boolean };
 
 export class ManiaMode implements PlayfieldMode {
   mods: Modifiers = { shift: false, alt: false, ctrl: false };
@@ -128,7 +128,7 @@ export class ManiaMode implements PlayfieldMode {
       }
     }
     if (this.drag?.kind === 'box') {
-      const d = this.drag;
+      const d = { ...this.drag, y0: this.yAtTime(this.drag.t0, t) };
       ctx.fillStyle = 'rgba(255,255,255,0.08)';
       ctx.strokeStyle = 'rgba(255,255,255,0.7)';
       ctx.lineWidth = 1;
@@ -168,7 +168,7 @@ export class ManiaMode implements PlayfieldMode {
     if (button !== 0) return;
     if (editor.tool === 'select' || hit) {
       if (!hit) {
-        this.drag = { kind: 'box', x0: x, y0: y, x1: x, y1: y, additive: this.mods.ctrl || this.mods.shift };
+        this.drag = { kind: 'box', x0: x, t0: this.timeAtY(y, t), x1: x, y1: y, additive: this.mods.ctrl || this.mods.shift };
         if (!this.drag.additive) editor.clearSelection();
         return;
       }
@@ -200,10 +200,11 @@ export class ManiaMode implements PlayfieldMode {
     } else if (d.kind === 'box') {
       d.x1 = x;
       d.y1 = y;
+      const y0 = this.yAtTime(d.t0, t);
       const c0 = Math.floor((Math.min(d.x0, d.x1) - this.left) / this.colW);
       const c1 = Math.floor((Math.max(d.x0, d.x1) - this.left) / this.colW);
-      const tA = this.timeAtY(Math.max(d.y0, d.y1), t);
-      const tB = this.timeAtY(Math.min(d.y0, d.y1), t);
+      const tA = this.timeAtY(Math.max(y0, d.y1), t);
+      const tB = this.timeAtY(Math.min(y0, d.y1), t);
       const ids = editor.bm.hitObjects
         .filter((o) => {
           const c = maniaColumn(o.x, this.keys);
@@ -264,6 +265,10 @@ export class ManiaMode implements PlayfieldMode {
         editor.advanceAfterPlace(o);
       }
     }
+  }
+
+  dragging() {
+    return !!this.drag;
   }
 
   pointerLeave() {

@@ -19,6 +19,10 @@ export interface PlayfieldMode {
   touchPreview?(): boolean;
   /** Whether a screen point is on the playfield (touch: tapping outside it with a placement tool goes back to select). */
   inPlayfield?(x: number, y: number): boolean;
+  /** Vertically scrolling modes: pixels per millisecond, and whether a left-button drag is going (holding it at the
+   * top or bottom edge scrolls). */
+  readonly pxPerMs?: number;
+  dragging?(): boolean;
   /** Handle Escape; returns true if something was cancelled. */
   cancel(): boolean;
   /** Finish an in-progress placement (Enter). */

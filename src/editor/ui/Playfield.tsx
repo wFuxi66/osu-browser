@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { music } from '../../audio/music';
 import { findFile } from '../../project/project';
 import { onFrame, redrawNext } from '../playback';
 import { CatchMode } from '../playfield/catchMode';
@@ -13,6 +14,11 @@ import { attachTouch, canvasDpr, touchMods, touchedRecently, undoTap } from '../
 
 /** How far above the finger (CSS px) the placement cursor sits on touch. */
 const CURSOR_LIFT = 50;
+
+/** Mania/catch: holding the left button this close (CSS px) to the top or bottom edge scrolls the view. */
+const EDGE_ZONE = 48;
+/** Scroll speed with the cursor at or past the edge, in screen px per second. */
+const EDGE_SPEED = 1500;
 
 /** The active compose surface, exposed so keyboard shortcuts can reach it (Escape/Enter). */
 export const activePlayfield: { current: PlayfieldMode | null } = { current: null };
@@ -136,11 +142,34 @@ export function Playfield() {
       const t = touchMods.get();
       mode.mods = { shift: e.shiftKey || t.shift, alt: e.altKey || t.alt, ctrl: e.ctrlKey || e.metaKey || t.ctrl };
     };
+    // Edge scroll: while a drag is held near the top or bottom edge, move through the song and keep the drag under the
+    // cursor (the pointer is captured, so it keeps reporting past the canvas).
+    let held: { x: number; y: number } | null = null;
+    let edgeRaf = 0;
+    let edgeLast = 0;
+    const edgeStep = (now: number) => {
+      edgeRaf = 0;
+      if (!held || !mode?.dragging?.() || !mode.pxPerMs) return;
+      const dt = Math.min(50, now - edgeLast) / 1000;
+      edgeLast = now;
+      const top = bars.top + EDGE_ZONE - held.y;
+      const bottom = held.y - (h - bars.bottom - EDGE_ZONE);
+      const depth = Math.min(1, Math.max(0, top, bottom) / EDGE_ZONE);
+      if (depth > 0 && !music.playing) {
+        // Up is later in the song.
+        music.seek(music.time + (top > 0 ? 1 : -1) * (depth * EDGE_SPEED * dt) / mode.pxPerMs);
+        mode.pointerMove(held.x, held.y);
+      }
+      edgeRaf = requestAnimationFrame(edgeStep);
+    };
     const down = (e: PointerEvent) => {
       if (!editor.hasProject || e.pointerType === 'touch' || e.button !== 0) return;
       syncMods(e);
       canvas.setPointerCapture(e.pointerId);
       const p = local(e);
+      held = p;
+      edgeLast = performance.now();
+      if (!edgeRaf) edgeRaf = requestAnimationFrame(edgeStep);
       if (editor.leavePlacement(ensureMode().inPlayfield?.(p.x, p.y) === false)) return;
       ensureMode().pointerDown(p.x, p.y, e.button);
     };
@@ -157,16 +186,23 @@ export function Playfield() {
       if (!editor.hasProject || e.pointerType === 'touch') return;
       syncMods(e);
       const p = local(e);
+      if (held) held = p;
       ensureMode().pointerMove(p.x, p.y);
     };
     // Only the left button finishes a drag: while placing a slider the right button adds a repeat, and releasing it
     // must not finish the slider.
     const up = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch' && e.button === 0) mode?.pointerUp();
+      if (e.pointerType !== 'touch' && e.button === 0) {
+        held = null;
+        mode?.pointerUp();
+      }
     };
     // A cancelled pointer (the browser took it over) always ends the drag, without acting on it.
     const cancelPointer = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch') mode?.pointerUp();
+      if (e.pointerType !== 'touch') {
+        held = null;
+        mode?.pointerUp();
+      }
     };
     const leave = (e: PointerEvent) => e.pointerType !== 'touch' && mode?.pointerLeave();
     const dbl = (e: MouseEvent) => {
@@ -255,6 +291,7 @@ export function Playfield() {
     window.addEventListener('keyup', keys);
     return () => {
       off();
+      cancelAnimationFrame(edgeRaf);
       ro.disconnect();
       activePlayfield.current = null;
       detachTouch();

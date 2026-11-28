@@ -226,7 +226,8 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
         ...c,
         accuracy: game.accuracy,
         grade: gradeOf(c, mods),
-        hp: downsample(game.hpLog, 120),
+        // Rounded: scores share localStorage's ~5 MB with the settings, and full decimals double each score's size.
+        hp: downsample(game.hpLog, 120).map((h) => Math.round(h * 100) / 100),
         ...errorStats(game.errors.map((e) => e.error)),
       };
       const saved = !game.auto;

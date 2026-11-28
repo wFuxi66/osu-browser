@@ -102,8 +102,15 @@ function db(): Promise<IDBDatabase> {
       req.onupgradeneeded = () => {
         req.result.createObjectStore(STORE, { keyPath: 'id' });
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        // iOS drops the connection after the app sits in the background: the next call reopens it.
+        req.result.onclose = () => (dbPromise = null);
+        resolve(req.result);
+      };
+      req.onerror = () => {
+        dbPromise = null;
+        reject(req.error);
+      };
     });
   }
   return dbPromise;
@@ -117,7 +124,14 @@ function transaction(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => void):
   return db().then(
     (d) =>
       new Promise<void>((resolve, reject) => {
-        const t = d.transaction(STORE, mode);
+        let t: IDBTransaction;
+        try {
+          t = d.transaction(STORE, mode);
+        } catch (e) {
+          // A dead connection (iOS can lose it without a close event): the next call reopens the database.
+          dbPromise = null;
+          throw e;
+        }
         t.oncomplete = () => resolve();
         t.onabort = () => reject(t.error);
         fn(t.objectStore(STORE));
@@ -179,8 +193,21 @@ function patchRecord(id: string, change: (r: StoredProject) => void): Promise<vo
 /** Saves a project. Saving a deleted one (a newer version from Drive, say) takes it out of Recently deleted. */
 export async function saveProjectLocal(p: Project, syncedAt?: number): Promise<void> {
   await freeSpaceIfShort().catch(() => undefined);
-  const existing = await getRecord(p.id);
-  await tx('readwrite', (s) => s.put(recordOf(p, existing, syncedAt)));
+  // Read and write in one transaction, so an upload marking it synced meanwhile isn't overwritten with the old mark.
+  let failed: unknown = null;
+  await transaction('readwrite', (store) => {
+    const req = store.get(p.id);
+    req.onsuccess = () => {
+      try {
+        store.put(recordOf(p, req.result as StoredProject | undefined, syncedAt));
+      } catch (e) {
+        failed = e;
+        store.transaction.abort();
+      }
+    };
+  }).catch((e) => {
+    throw failed ?? e;
+  });
 }
 
 export function markSynced(id: string, syncedAt: number): Promise<void> {

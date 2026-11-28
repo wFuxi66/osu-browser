@@ -2,6 +2,7 @@
 // has that the running one doesn't, so add a line with each change worth telling players about (the build puts
 // this list in the service worker too). Lines are matched by their text: don't reword one that has shipped.
 export const CHANGELOG: string[] = [
+  'Saving maps keeps working on iPhone after the app was in the background, and settings keep saving after thousands of local plays.',
   'On iPhone and iPad, lowering the music volume really lowers it now, and 0% is silent (it still played at full volume on recent iOS).',
   'Volume overlay (bottom right): it stays up while the cursor is over it, so you can reach the music and effect meters; Alt+wheel over a meter changes that one right away; on the main menu the wheel alone changes the volume, like stable.',
   'Editor AiMod: no more false "not snapped" (it now allows the 1ms rounding stable saves) or "off-screen" warnings (it uses what a 4:3 screen really shows); the "outside the playfield" note is gone.',

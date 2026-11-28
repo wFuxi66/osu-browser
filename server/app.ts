@@ -207,7 +207,8 @@ export function createApp() {
         return sets.map((s) => ({ ...pickSet(s), kind }));
       }),
     );
-    return c.json(lists.flat(), 200, { 'Cache-Control': 'private, no-store' });
+    // Up to 25 calls on the app's shared osu! rate limit: reopening the panel reuses the answer for a couple of minutes.
+    return c.json(lists.flat(), 200, { 'Cache-Control': 'private, max-age=120', Vary: 'Cookie' });
   });
 
   return app;

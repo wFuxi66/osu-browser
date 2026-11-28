@@ -130,7 +130,9 @@ class MusicClock {
     if (this.gain) return;
     const probe = new Audio();
     probe.volume = 0.5;
-    if (probe.volume === 0.5) return;
+    // Recent iOS reads the value back but still ignores it, so iOS (iPadOS says it's a Mac) is routed regardless.
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    if (probe.volume === 0.5 && !ios) return;
     // Web Audio follows the ringer switch on iOS, the element didn't: keep the music audible in silent mode.
     const session = (navigator as { audioSession?: { type: string } }).audioSession;
     if (session) session.type = 'playback';
@@ -143,6 +145,7 @@ class MusicClock {
     const v = this.baseVolume * this.fadeLevel;
     if (this.gain) this.gain.gain.value = v;
     else this.el.volume = v;
+    this.el.muted = v === 0; // iOS honours muted even before the music is routed through Web Audio
   }
 
   /** The volume from the settings (0–1); a fade scales it. */

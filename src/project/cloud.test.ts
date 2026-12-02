@@ -272,7 +272,7 @@ describe('downloading a set from the mirrors', () => {
 
   it('takes as long as it needs while the data keeps coming', async () => {
     let sent = 0;
-    const fetchMock = vi.fn(async () =>
+    const fetchMock = vi.fn(async (_url: string) =>
       new Response(
         new ReadableStream({
           start: (ctrl) => ctrl.enqueue(ZIP),
@@ -291,28 +291,44 @@ describe('downloading a set from the mirrors', () => {
     const data = cloud.fetchBeatmapset(1);
     await vi.advanceTimersByTimeAsync(600_000);
     expect((await data).byteLength).toBe(ZIP.length + 10);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/api/mirror/'))).toHaveLength(0);
   });
 
   it('moves on to the next mirror when one stops sending', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockImplementationOnce(
-        async (_url: string, init: RequestInit) =>
-          new Response(
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) =>
+      url.includes('catboy')
+        ? new Response(
             new ReadableStream({
               start(ctrl) {
                 ctrl.enqueue(ZIP);
                 init.signal!.addEventListener('abort', () => ctrl.error(new Error('aborted')));
               },
             }),
-          ),
-      )
-      .mockImplementationOnce(async () => new Response(ZIP));
+          )
+        : url.includes('osu.direct')
+          ? new Promise<Response>((resolve) => setTimeout(() => resolve(new Response(ZIP)), 1000))
+          : new Response('', { status: 404 }),
+    );
     vi.stubGlobal('fetch', fetchMock);
     const data = cloud.fetchBeatmapset(1);
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(70_000);
     expect((await data).byteLength).toBe(ZIP.length);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.filter(([u]) => u.includes('/api/mirror/'))).toHaveLength(0);
+  });
+
+  it('downloads from the mirror that answers first, cancelling the others', async () => {
+    const aborted: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init: RequestInit) => {
+        init.signal!.addEventListener('abort', () => aborted.push(url));
+        const delay = url.includes('nekoha') ? 10 : 5000;
+        return new Promise<Response>((resolve) => setTimeout(() => resolve(new Response(url.includes('nekoha') ? ZIP : new Uint8Array(9))), delay));
+      }),
+    );
+    const data = cloud.fetchBeatmapset(1);
+    await vi.advanceTimersByTimeAsync(20);
+    expect((await data).byteLength).toBe(ZIP.length);
+    expect(aborted.filter((u) => !u.includes('nekoha'))).toHaveLength(5);
   });
 });

@@ -394,8 +394,8 @@ class Cloud {
    * video, the mirrors that can leave the set's video out do; the proxy always includes it.
    *
    * A mirror can keep an old version of a set for weeks after it's updated on osu!, so with `isWanted` the
-   * mirrors are tried in turn until one serves a set it accepts; if none does, the first set that downloaded
-   * is returned anyway.
+   * mirrors are raced, the fastest downloaded first, until one serves a set it accepts; if none does, the
+   * first set that downloaded is returned anyway.
    */
   async fetchBeatmapset(
     setId: number,
@@ -405,14 +405,18 @@ class Cloud {
   ): Promise<ArrayBuffer> {
     if (this.offline) throw new Error("You're offline. Downloading beatmaps needs an internet connection.");
     let fallback: ArrayBuffer | null = null;
-    for (const url of [...BROWSER_MIRRORS.map((m) => m(setId, video)), `/api/mirror/${setId}`]) {
-      try {
-        const data = await downloadFrom(url, onProgress);
-        if (!data || data.byteLength < 4 || new DataView(data).getUint32(0, true) !== 0x04034b50) continue;
-        if (!isWanted || (await isWanted(data))) return data;
-        fallback ??= data;
-      } catch {
-        // try the next mirror
+    // The server's proxy asks the same mirrors more slowly, so only once none of them could be reached from here.
+    for (let left of [BROWSER_MIRRORS.map((m) => m(setId, video)), [`/api/mirror/${setId}`]]) {
+      for (let won = await firstAnswer(left); won; won = await firstAnswer(left)) {
+        left = left.filter((u) => u !== won!.url);
+        try {
+          const data = await readAll(won, onProgress);
+          if (data.byteLength < 4 || new DataView(data).getUint32(0, true) !== 0x04034b50) continue;
+          if (!isWanted || (await isWanted(data))) return data;
+          fallback ??= data;
+        } catch {
+          // stopped sending: try the next mirror
+        }
       }
     }
     if (fallback) return fallback;
@@ -420,48 +424,73 @@ class Cloud {
   }
 }
 
-// Mirrors that send Access-Control-Allow-Origin (checked 2026-10-27; catboy.best 403s requests without a browser
-// user agent, so test it with one). On 2026-10-27 osu.direct still served a set's 2026-10-08 version 16 days after
-// its 2026-10-11 update, while catboy.best and sayobot had the new one (again on 2026-10-28 for set 2594150), so
-// catboy.best goes first.
+// Mirrors that send Access-Control-Allow-Origin (checked 2026-12-02; catboy.best 403s requests without a browser
+// user agent, so test it with one). They are all asked at once and the first to answer is downloaded from: a stale
+// copy is fine, open.ts swaps in the changed .osu files from osu!.
 const BROWSER_MIRRORS = [
   (id: number, video: boolean) => `https://catboy.best/d/${id}${video ? '' : 'n'}`,
+  (id: number, video: boolean) => `https://mirror.hinamizawa.ai/api/v1/hinai/d/${id}${video ? '' : '?noVideo=1'}`,
+  (id: number, video: boolean) => `https://mirror.nekoha.moe/api/download/${id}${video ? '' : '?noVideo=1'}`,
   (id: number, video: boolean) => `https://osu.direct/api/d/${id}${video ? '' : '?noVideo=1'}`,
   (id: number, video: boolean) => `https://dl.sayobot.cn/beatmaps/download/${video ? 'full' : 'novideo'}/${id}`,
   (id: number) => `https://api.nerinyan.moe/d/${id}`,
 ];
 
-/**
- * A mirror's answer, read to the end and reporting progress when the size is known; null when it answers with an
- * error. Throws when it sends nothing for STALL_MS.
- */
-async function downloadFrom(url: string, onProgress?: (fraction: number) => void): Promise<ArrayBuffer | null> {
-  const stalled = new AbortController();
+/** A request to one mirror, cancelled when it sends nothing for STALL_MS. */
+interface Ask {
+  url: string;
+  res: Promise<Response>;
+  alive: () => void;
+  cancel: () => void;
+}
+
+function ask(url: string): Ask {
+  const ctrl = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const alive = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => stalled.abort(), STALL_MS);
+    timer = setTimeout(() => ctrl.abort(), STALL_MS);
   };
   alive();
+  // no-cache: the mirrors let browsers keep a download for hours, which would hand back the old version.
+  // no-referrer: catboy.best 403s requests referred by osu-browser.vercel.app.
+  const res = fetch(url, { cache: 'no-cache', referrerPolicy: 'no-referrer', signal: ctrl.signal });
+  return { url, res, alive, cancel: () => (clearTimeout(timer), ctrl.abort()) };
+}
+
+/** Asks every url at once: the first to answer OK, the others cancelled. Null when none does. */
+async function firstAnswer(urls: string[]): Promise<Ask | null> {
+  const asks = urls.map(ask);
+  const won = await Promise.any(
+    asks.map(async (a) => {
+      const r = await a.res.catch(() => null);
+      if (r?.ok) return a;
+      a.cancel();
+      throw new Error(`${a.url} failed`);
+    }),
+  ).catch(() => null);
+  for (const a of asks) if (a !== won) a.cancel();
+  return won;
+}
+
+/** A mirror's answer read to the end, reporting progress when the size is known. Throws when it stops sending. */
+async function readAll(a: Ask, onProgress?: (fraction: number) => void): Promise<ArrayBuffer> {
   try {
-    // no-cache: the mirrors let browsers keep a download for hours, which would hand back the old version.
-    // no-referrer: catboy.best 403s requests referred by osu-browser.vercel.app.
-    const r = await fetch(url, { cache: 'no-cache', referrerPolicy: 'no-referrer', signal: stalled.signal });
-    if (!r.ok) return null;
+    const r = await a.res;
     if (!r.body) return await r.arrayBuffer();
     const total = Number(r.headers.get('content-length')) || 0;
     const reader = r.body.getReader();
     const chunks: Uint8Array[] = [];
     let got = 0;
     for (let c = await reader.read(); !c.done; c = await reader.read()) {
-      alive();
+      a.alive();
       chunks.push(c.value);
       got += c.value.length;
       if (total) onProgress?.(Math.min(1, got / total));
     }
     return await new Blob(chunks as BlobPart[]).arrayBuffer();
   } finally {
-    clearTimeout(timer);
+    a.cancel();
   }
 }
 

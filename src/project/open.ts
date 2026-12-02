@@ -94,6 +94,8 @@ async function downloadSet(
   const parsed = new Map<ArrayBuffer, Project>();
   const data = await cloud.fetchBeatmapset(setId, onProgress, video, async (d) => {
     const p = await importOsz(d);
+    // Mirrors lag days behind an update: their audio and background are kept, the changed .osu files come from osu!.
+    if (online && !isCurrent(p)) p.difficulties = (await latestDifficulties(p, online)) ?? p.difficulties;
     parsed.set(d, p);
     return isCurrent(p);
   });
@@ -131,19 +133,19 @@ async function latestOsu(beatmapId: number, checksum: string): Promise<Uint8Arra
 }
 
 /**
- * Like stable, when osu! has the same difficulties, only the .osu files are fetched: the set's audio, background
- * and video stay. Null when the whole set has to be downloaded: a difficulty was added, a file the new version
- * needs isn't here, or no source has the new .osu.
+ * Like stable, only the changed or added .osu files are fetched: the set's audio, background and video stay.
+ * Null when the whole set has to be downloaded: a file the new version needs isn't here, or no source has the new .osu.
  */
 async function latestDifficulties(p: Project, online: OnlineSet): Promise<Difficulty[] | null> {
   const out: Difficulty[] = [];
+  const sums = new Map(p.difficulties.map((d) => [checksumOf(serializeBeatmap(d.beatmap), d.source), d]));
   for (const b of online.beatmaps) {
-    const d = p.difficulties.find((x) => x.beatmap.metadata.beatmapId === b.id);
-    if (!d) return null;
-    if (checksumOf(serializeBeatmap(d.beatmap), d.source) === b.checksum) {
-      out.push(d);
+    const same = sums.get(b.checksum);
+    if (same) {
+      out.push(same);
       continue;
     }
+    const d = p.difficulties.find((x) => x.beatmap.metadata.beatmapId === b.id);
     const bytes = await latestOsu(b.id, b.checksum);
     if (!bytes) return null;
     const next = imported(bytes);
@@ -151,7 +153,7 @@ async function latestDifficulties(p: Project, online: OnlineSet): Promise<Diffic
     // that adds those plays without them until the .osz is dropped in. Upgrade if that turns up.
     const { general, events } = next.beatmap;
     for (const name of [general.audioFilename, events.background?.filename, events.video?.filename]) if (name && !findFile(p, name)) return null;
-    next.id = d.id;
+    if (d) next.id = d.id;
     out.push(next);
   }
   sortDifficulties(out);

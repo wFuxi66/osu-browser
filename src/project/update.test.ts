@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { md5 } from '../osu/md5';
 import { serializeBeatmap } from '../osu/serializer';
@@ -5,7 +6,7 @@ import { createEmptyBeatmap } from '../osu/types';
 import { imported, type Project } from './project';
 
 const { cloud, online, stored } = vi.hoisted(() => ({
-  cloud: { fetchBeatmapset: vi.fn(async () => new ArrayBuffer(0)) },
+  cloud: { fetchBeatmapset: vi.fn(async (..._: unknown[]) => new ArrayBuffer(0)) },
   online: vi.fn(),
   stored: { p: null as Project | null },
 }));
@@ -55,5 +56,23 @@ describe('Update to latest version', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(latest)));
     await expect(updateToLatest('p', 5)).rejects.toThrow();
     expect(cloud.fetchBeatmapset).toHaveBeenCalled();
+  });
+
+  it("takes a stale mirror's audio and swaps in the changed .osu from osu!", async () => {
+    const latest = osu('new', 'other.mp3');
+    online.mockResolvedValue({ status: 'pending', beatmaps: [{ id: 1, checksum: md5(latest), status: 'pending', version: '' }] });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/osu/1' ? new Response(latest) : new Response('', { status: 404 }))));
+    const zip = new JSZip();
+    zip.file('old.osu', osu('old', 'other.mp3'));
+    zip.file('other.mp3', 'mp3');
+    const osz = await zip.generateAsync({ type: 'arraybuffer' });
+    cloud.fetchBeatmapset.mockImplementationOnce(async (...a: unknown[]) => {
+      expect(await (a[3] as (d: ArrayBuffer) => Promise<boolean>)(osz)).toBe(true);
+      return osz;
+    });
+    const p = await updateToLatest('p', 5);
+    expect(p.difficulties[0].beatmap.metadata.title).toBe('new');
+    expect(p.difficulties[0].id).toBe('keep-me');
+    expect(p.files.has('other.mp3')).toBe(true);
   });
 });

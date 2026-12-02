@@ -18,6 +18,7 @@ import { toOsu, toScreen, type View } from '../editor/render/draw';
 import { layoutCode } from '../editor/shortcuts';
 import { editor, PLAYFIELD_H, PLAYFIELD_W, useEditor } from '../editor/store';
 import { drawBackground } from '../editor/ui/Playfield';
+import { skinCursorCss } from '../skin/cursor';
 import { skins, textureUrl } from '../skin/skin';
 import { canvasDpr } from '../ui/touch';
 import { Hud, type BoardEntry } from './hud';
@@ -240,6 +241,22 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       setPhase('results');
     };
 
+    // Cursor images by size and pressed state (stable grows the cursor while a key is held).
+    const cursorCache = new Map<string, string | null>();
+    let cacheSkin: unknown = null;
+    let shownCursor: string | null = null;
+    const hwCursor = (size: number, pressed: boolean): string | null => {
+      const skin = skins.current;
+      if (!skin || !mouseAim) return null;
+      if (skin !== cacheSkin) {
+        cacheSkin = skin;
+        cursorCache.clear();
+      }
+      const key = `${size.toFixed(3)}|${pressed}`;
+      if (!cursorCache.has(key)) cursorCache.set(key, skinCursorCss(skin, size * (pressed ? 1.15 : 1)));
+      return cursorCache.get(key)!;
+    };
+
     const off = onFrame(() => {
       if (!w) return;
       const t = now();
@@ -279,11 +296,18 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
         ctx.stroke();
         ctx.restore();
       }
-      if (!game.cinema) {
-        const cs = src.difficulty.circleSize;
-        const size = (h / 768) * prefs.cursorSize * (prefs.autoCursorSize ? Math.max(0.4, 1 - (0.7 * (cs - 4)) / 5) : 1);
-        game.drawCursor(ctx, view, size);
+      const cs = src.difficulty.circleSize;
+      const size = (h / 768) * prefs.cursorSize * (prefs.autoCursorSize ? Math.max(0.4, 1 - (0.7 * (cs - 4)) / 5) : 1);
+      // The player's own cursor is the system one (the skin's image): the OS draws it with no frame of delay, where one
+      // drawn on the canvas trails the hand and feels floaty. Autoplay, autopilot and skins without a cursor draw it.
+      const pressed = game.keys.some(Boolean);
+      const hw = ph === 'playing' && !game.auto && !game.autopilot && !game.cinema ? hwCursor(size, pressed) : null;
+      if (hw !== shownCursor) {
+        shownCursor = hw;
+        if (hw) canvas.style.setProperty('cursor', `${hw}, none`, 'important');
+        else canvas.style.removeProperty('cursor');
       }
+      if (!game.cinema) game.drawCursor(ctx, view, size, !hw);
 
       const showSkip = canSkip && ph === 'playing' && t < skipTarget - 300;
       setSkipShown((s) => (s === showSkip ? s : showSkip));
@@ -357,7 +381,10 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     // cursor follows the finger that touched last.
     const fingers = new Map<number, number>();
     let aimFinger = -1;
+    // Touch and pen have no system cursor to show, so the canvas draws theirs.
+    let mouseAim = !matchMedia('(pointer: coarse)').matches;
     const onMove = (e: PointerEvent) => {
+      mouseAim = e.pointerType === 'mouse';
       if (e.pointerType === 'touch' && e.pointerId !== aimFinger) return;
       game?.move(toOsu(view, { x: e.clientX - rect.left, y: e.clientY - rect.top }));
     };

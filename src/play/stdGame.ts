@@ -880,7 +880,7 @@ export class StdGame {
   }
 
   /** The cursor and its trail, `size` screen pixels per skin pixel. */
-  drawCursor(ctx: CanvasRenderingContext2D, v: View, size: number) {
+  drawCursor(ctx: CanvasRenderingContext2D, v: View, size: number, sprite = true) {
     const skin = skins.current;
     const pressed = this.keys.some(Boolean) && !this.auto ? 1.15 : 1;
     const trailTex = skin?.get('cursortrail');
@@ -896,6 +896,7 @@ export class StdGame {
         ctx.restore();
       }
     }
+    if (!sprite) return;
     const c = toScreen(v, this.cursor);
     const cursor = skin?.get('cursor');
     if (cursor) {

@@ -502,6 +502,16 @@ export function OptionsPanel() {
               keywords: 'scroll volume gameplay',
               render: () => <Toggle label="Disable mouse wheel in play mode" hint="Otherwise the wheel changes the volume while playing." value={p.disableWheelInPlay} onChange={(v) => set({ disableWheelInPlay: v })} />,
             },
+            {
+              label: 'Sensitivity',
+              keywords: 'mouse speed dpi',
+              render: () => <Slider label="Sensitivity" value={p.mouseSensitivity} min={0.4} max={6} step={0.01} format={(v) => `${v.toFixed(2)}x`} onChange={(v) => set({ mouseSensitivity: v })} />,
+            },
+            {
+              label: 'Raw input',
+              keywords: 'mouse acceleration pointer precision lock',
+              render: () => <Toggle label="Raw input" hint="Ignores Windows' pointer acceleration. With this on or a sensitivity other than 1.00x, the mouse is locked while playing and the game draws the cursor, which lags it by a frame or two. For raw input with no delay, leave both off and turn off Windows' Enhance pointer precision." value={p.rawInput} onChange={(v) => set({ rawInput: v })} />,
+            },
             { label: 'Disable mouse buttons in play mode', keywords: 'click gameplay keys', render: () => <Toggle label="Disable mouse buttons in play mode" value={p.disableMouseButtons} onChange={(v) => set({ disableMouseButtons: v })} /> },
           ],
         },

@@ -588,6 +588,10 @@ export interface Prefs {
   disableWheelInPlay: boolean;
   /** "Disable mouse buttons in play mode": only the keys hit. */
   disableMouseButtons: boolean;
+  /** Stable's mouse sensitivity. Anything but 1 locks the mouse during play (a page can't move the system cursor). */
+  mouseSensitivity: number;
+  /** Stable's raw input: during play the mouse is locked and read without the OS's pointer acceleration. */
+  rawInput: boolean;
   // Main menu and song select
   menuParallax: boolean;
   menuTips: boolean;
@@ -640,6 +644,8 @@ export const DEFAULT_PREFS: Prefs = {
   autoCursorSize: false,
   disableWheelInPlay: false,
   disableMouseButtons: false,
+  mouseSensitivity: 1,
+  rawInput: false,
   menuParallax: true,
   menuTips: true,
   showThumbnails: true,

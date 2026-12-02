@@ -301,7 +301,8 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       // The player's own cursor is the system one (the skin's image): the OS draws it with no frame of delay, where one
       // drawn on the canvas trails the hand and feels floaty. Autoplay, autopilot and skins without a cursor draw it.
       const pressed = game.keys.some(Boolean);
-      const hw = ph === 'playing' && !game.auto && !game.autopilot && !game.cinema ? hwCursor(size, pressed) : null;
+      if (locked() && ph !== 'playing' && ph !== 'resuming') document.exitPointerLock();
+      const hw = ph === 'playing' && !locked() && !game.auto && !game.autopilot && !game.cinema ? hwCursor(size, pressed) : null;
       if (hw !== shownCursor) {
         shownCursor = hw;
         if (hw) canvas.style.setProperty('cursor', `${hw}, none`, 'important');
@@ -342,7 +343,21 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     const tryResume = () => {
       if (phaseRef.current === 'resuming' && game && resumePos && dist(game.cursor, resumePos) < 40) resumeNow();
     };
+    // Sensitivity and raw input lock the mouse (a page can't move the system cursor) and move the cursor by each report.
+    const lockMode = !auto && (prefs.rawInput || Math.abs(prefs.mouseSensitivity - 1) > 0.001);
+    const locked = () => document.pointerLockElement === canvas;
+    const lock = () => {
+      if (!lockMode || !mouseAim || locked() || failing) return;
+      const req = (opts?: object) => (canvas.requestPointerLock as (o?: object) => Promise<void> | undefined)(opts);
+      // Browsers without unadjustedMovement refuse it: lock anyway, with the OS's acceleration.
+      Promise.resolve(req(prefs.rawInput ? { unadjustedMovement: true } : undefined)).catch(() => (prefs.rawInput ? Promise.resolve(req()).catch(() => {}) : undefined));
+    };
+    const onLockChange = () => {
+      // The browser unlocks on Esc without telling the page the key: pause, like losing focus.
+      if (!locked() && phaseRef.current === 'playing' && !failing && !test) pause();
+    };
     const press = (slot: number) => {
+      lock();
       const ph = phaseRef.current;
       if (ph === 'resuming') return tryResume();
       if (ph === 'playing' && game && !failing) game.press(slot, now());
@@ -386,7 +401,15 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     const onMove = (e: PointerEvent) => {
       mouseAim = e.pointerType === 'mouse';
       if (e.pointerType === 'touch' && e.pointerId !== aimFinger) return;
-      game?.move(toOsu(view, { x: e.clientX - rect.left, y: e.clientY - rect.top }));
+      if (!game) return;
+      if (locked()) {
+        // Kept on the screen, like stable confining the cursor to the window.
+        const k = prefs.mouseSensitivity / view.scale;
+        const lo = toOsu(view, { x: 0, y: 0 });
+        const hi = toOsu(view, { x: w, y: h });
+        const c = game.cursor;
+        game.move({ x: Math.min(hi.x, Math.max(lo.x, c.x + e.movementX * k)), y: Math.min(hi.y, Math.max(lo.y, c.y + e.movementY * k)) });
+      } else game.move(toOsu(view, { x: e.clientX - rect.left, y: e.clientY - rect.top }));
     };
     const onDown = (e: PointerEvent) => {
       if (e.pointerType === 'touch') {
@@ -394,6 +417,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
         // A tap has no move before it: aim where the finger landed before judging the press.
         onMove(e);
       }
+      if (e.pointerType === 'mouse') lock();
       if (phaseRef.current === 'resuming') return tryResume();
       if (prefs.disableMouseButtons || (e.button !== 0 && e.button !== 2)) return;
       if (e.pointerType !== 'touch') return press(e.button === 0 ? 2 : 3);
@@ -417,9 +441,11 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       if (!test && phaseRef.current === 'playing' && !failing && !game?.auto) pause();
     };
     const noMenu = (e: Event) => e.preventDefault();
-    canvas.addEventListener('pointermove', onMove);
-    // Chromium: every mouse report, so a key press is judged where the cursor is, not where it was last frame.
-    canvas.addEventListener('pointerrawupdate' as 'pointermove', onMove);
+    // Chromium: every mouse report, so a key press is judged where the cursor is, not where it was last frame. Only
+    // one of the two: a locked mouse moves by deltas, which both would count twice.
+    const moveEvent = 'onpointerrawupdate' in window ? ('pointerrawupdate' as 'pointermove') : 'pointermove';
+    canvas.addEventListener(moveEvent, onMove);
+    document.addEventListener('pointerlockchange', onLockChange);
     canvas.addEventListener('pointerdown', onDown);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -431,8 +457,9 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     return () => {
       off();
       window.removeEventListener('resize', resize);
-      canvas.removeEventListener('pointermove', onMove);
-      canvas.removeEventListener('pointerrawupdate' as 'pointermove', onMove);
+      canvas.removeEventListener(moveEvent, onMove);
+      document.removeEventListener('pointerlockchange', onLockChange);
+      if (locked()) document.exitPointerLock();
       canvas.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);

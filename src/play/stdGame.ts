@@ -148,8 +148,7 @@ export class StdGame {
   keys = [false, false, false, false];
   keyCounts = [0, 0, 0, 0];
   popups: Popup[] = [];
-  /** Cursor positions of the last 150ms: one per frame (`frame`), plus every mouse report in between. */
-  trail: { pos: Vec2; at: number; frame: boolean }[] = [];
+  trail: { pos: Vec2; at: number }[] = [];
   comboChangedAt = -Infinity;
   /** Whether the player's hits make the sounds (autoplay's are scheduled ahead instead, for exact timing). */
   playSounds: boolean;
@@ -305,7 +304,6 @@ export class StdGame {
   move(p: Vec2) {
     if (this.auto || this.autopilot) return;
     this.cursor = p;
-    this.trail.push({ pos: p, at: performance.now(), frame: false });
   }
 
   press(slot: number, t: number) {
@@ -427,11 +425,8 @@ export class StdGame {
       this.lastHpLog = t;
       this.hpLog.push(this.health);
     }
-    const now = performance.now();
-    this.trail.push({ pos: { ...this.cursor }, at: now, frame: true });
-    let old = 0;
-    while (old < this.trail.length && now - this.trail[old].at > 150) old++;
-    if (old) this.trail.splice(0, old);
+    this.trail.push({ pos: { ...this.cursor }, at: performance.now() });
+    while (this.trail.length > 24 || (this.trail.length && performance.now() - this.trail[0].at > 150)) this.trail.shift();
   }
 
   private ballAt(g: GameObject, t: number): Vec2 {
@@ -890,29 +885,17 @@ export class StdGame {
     const pressed = this.keys.some(Boolean) && !this.auto ? 1.15 : 1;
     const trailTex = skin?.get('cursortrail');
     const now = performance.now();
-    const trailAt = (pos: Vec2, at: number) => {
-      const age = (now - at) / 150;
-      if (age >= 1) return;
-      ctx.globalAlpha = (1 - age) * 0.6;
-      const s = toScreen(v, pos);
-      drawTexture(ctx, trailTex!, s.x, s.y, size);
-    };
-    ctx.save();
-    if (trailTex && skin?.get('cursormiddle')) {
-      // Like stable with cursormiddle: a continuous trail, a sprite every 2/5 of its width along the mouse path.
-      const step = (trailTex.w * size) / 2.5 / v.scale;
-      let carry = 0;
-      for (let i = 1; i < this.trail.length; i++) {
-        const a = this.trail[i - 1];
-        const b = this.trail[i];
-        const d = dist(a.pos, b.pos);
-        for (carry += d; carry >= step; carry -= step) {
-          const k = d ? 1 - (carry - step) / d : 1;
-          trailAt({ x: a.pos.x + (b.pos.x - a.pos.x) * k, y: a.pos.y + (b.pos.y - a.pos.y) * k }, a.at + (b.at - a.at) * k);
-        }
+    if (trailTex) {
+      for (const p of this.trail) {
+        const age = (now - p.at) / 150;
+        if (age >= 1) continue;
+        ctx.save();
+        ctx.globalAlpha = (1 - age) * 0.6;
+        const s = toScreen(v, p.pos);
+        drawTexture(ctx, trailTex, s.x, s.y, size);
+        ctx.restore();
       }
-    } else if (trailTex) for (const p of this.trail) if (p.frame) trailAt(p.pos, p.at);
-    ctx.restore();
+    }
     const c = toScreen(v, this.cursor);
     const cursor = skin?.get('cursor');
     if (cursor) {

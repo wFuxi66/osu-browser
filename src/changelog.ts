@@ -2,7 +2,6 @@
 // has that the running one doesn't, so add a line with each change worth telling players about (the build puts
 // this list in the service worker too). Lines are matched by their text: don't reword one that has shipped.
 export const CHANGELOG: string[] = [
-  'Playing: the cursor follows your mouse with less delay and reads every mouse report, so aiming feels tighter.',
   'Downloading maps is faster and always gets the latest version: every mirror is asked at once and the fastest one is used, and any difficulty a mirror has not updated yet comes straight from osu!.',
   'Song select: "Update to latest version" is near instant when only the difficulties changed, like stable: it fetches just the new .osu files straight from osu! (so it works even when the mirrors are behind), keeping the audio, background and video it already has.',
   'Song select: hold the left mouse button and drag to scroll the list, like stable (right-click still jumps to that spot).',

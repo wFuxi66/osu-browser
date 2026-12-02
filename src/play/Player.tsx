@@ -98,7 +98,8 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
 
   useEffect(() => {
     const canvas = ref.current!;
-    const ctx = canvas.getContext('2d')!;
+    // desynchronized: frames skip the compositor queue, so the drawn cursor lags the hand by less.
+    const ctx = canvas.getContext('2d', { desynchronized: true })!;
     const prefs = editor.prefs;
     const src = editor.bm;
     const std = src.general.mode === 0;
@@ -390,6 +391,8 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     };
     const noMenu = (e: Event) => e.preventDefault();
     canvas.addEventListener('pointermove', onMove);
+    // Chromium: every mouse report at full polling rate, not one per frame.
+    canvas.addEventListener('pointerrawupdate' as 'pointermove', onMove);
     canvas.addEventListener('pointerdown', onDown);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -402,6 +405,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       off();
       window.removeEventListener('resize', resize);
       canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerrawupdate' as 'pointermove', onMove);
       canvas.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);

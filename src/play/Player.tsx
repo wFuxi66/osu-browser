@@ -127,7 +127,9 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     let w = 0;
     let h = 0;
     let view: View = { scale: 1, ox: 0, oy: 0 };
+    let rect = canvas.getBoundingClientRect();
     const resize = () => {
+      rect = canvas.getBoundingClientRect();
       const dpr = canvasDpr();
       w = canvas.clientWidth;
       h = canvas.clientHeight;
@@ -357,8 +359,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     let aimFinger = -1;
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch' && e.pointerId !== aimFinger) return;
-      const r = canvas.getBoundingClientRect();
-      game?.move(toOsu(view, { x: e.clientX - r.left, y: e.clientY - r.top }));
+      game?.move(toOsu(view, { x: e.clientX - rect.left, y: e.clientY - rect.top }));
     };
     const onDown = (e: PointerEvent) => {
       if (e.pointerType === 'touch') {
@@ -390,6 +391,8 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     };
     const noMenu = (e: Event) => e.preventDefault();
     canvas.addEventListener('pointermove', onMove);
+    // Chromium: every mouse report, so a key press is judged where the cursor is, not where it was last frame.
+    canvas.addEventListener('pointerrawupdate' as 'pointermove', onMove);
     canvas.addEventListener('pointerdown', onDown);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -402,6 +405,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       off();
       window.removeEventListener('resize', resize);
       canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerrawupdate' as 'pointermove', onMove);
       canvas.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);

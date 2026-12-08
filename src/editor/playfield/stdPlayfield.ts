@@ -4,7 +4,7 @@ import { autoCurveType, dist, getSliderPath, sliderPositionAtSpan } from '../../
 import { comboColourIndex, sliderTickProgresses, stackedPosition } from '../../osu/processing';
 import { beatLengthAt, pixelsPerBeat, sliderSpanDuration } from '../../osu/timing';
 import { comboColours, sliderColours } from '../../skin/skin';
-import { defaultSample, newObjectId, type HitObject, type Rgb, type Slider, type Vec2 } from '../../osu/types';
+import { newObjectId, type HitObject, type Rgb, type Slider, type Vec2 } from '../../osu/types';
 import {
   drawApproachCircle,
   drawFollowPoints,
@@ -21,15 +21,19 @@ import {
   type View,
 } from '../render/draw';
 import { sliderFromShape } from '../placement';
-import { clampMoveToPlayfield, editor, PLAYFIELD_H, PLAYFIELD_W, translateObject } from '../store';
+import { clampMoveToPlayfield, editor, PLAYFIELD_H, PLAYFIELD_W, transformObjects, translateObject } from '../store';
 import { touchedRecently } from '../../ui/touch';
 import { shortcutOf } from '../keybinds';
 import { clampToPlayfield, distanceSnapActive, distanceSnapCentre, gridSnapActive, snapPosition, type Modifiers } from './snapping';
+import { boxHandles, rotateTransform, scaleTransform, selectionBox, type Box, type Handle } from './transformHandles';
 
 type Drag =
-  | { kind: 'move'; start: Vec2; anchor: HitObject; anchorStart: Vec2; originals: Map<number, HitObject>; moved: boolean }
+  /** `pick`: the slider edge a click (no drag) targets for hitsounding. */
+  | { kind: 'move'; start: Vec2; anchor: HitObject; anchorStart: Vec2; originals: Map<number, HitObject>; moved: boolean; pick?: { id: number; edge: number } }
   | { kind: 'box'; start: Vec2; end: Vec2; additive: boolean }
-  | { kind: 'point'; slider: Slider; index: number; moved: boolean }
+  | { kind: 'point'; slider: Slider; index: number; moved: boolean; pick?: { id: number; edge: number } }
+  /** A selection box handle; `pivot` is where rotation turns around, `objs` the selection and `originals` their copies. */
+  | { kind: 'transform'; handle: Handle; start: Vec2; box: Box; pivot: Vec2; objs: HitObject[]; originals: Map<number, HitObject>; moved: boolean }
   /** A desktop placement drag: the slider or spinner is in `editor.placing`, `from` is where the pointer went down. */
   | { kind: 'place'; from: Vec2; moved: boolean };
 
@@ -206,6 +210,11 @@ export class StdPlayfield {
     if (this.hoverSlider && this.hoverSlider !== sel) this.drawControlPoints(ctx, v, this.hoverSlider, 0.6);
 
     this.drawPlacement(ctx, v, t, r);
+    // Moving objects with distance snap on: the circle the grabbed one snaps to, around the object before it.
+    const d = this.drag;
+    if (d?.kind === 'move' && d.moved && distanceSnapActive(this.mods)) drawDistanceGuide(ctx, v, distanceSnapCentre(d.anchor.time, new Set(d.originals.keys())));
+    const handles = this.transformHandles(v, t);
+    if (handles) drawTransformBox(ctx, handles);
 
     if (this.drag?.kind === 'box') {
       const a = toScreen(v, this.drag.start);
@@ -324,8 +333,7 @@ export class StdPlayfield {
       pts = path.pathBetween(0, snake);
       snaked = snake >= 1;
     }
-    const bodyAlpha = t > info.endTime ? alpha : alpha;
-    drawSliderBody(ctx, pts.map(toS), r, track, border, bodyAlpha * 0.9, selected, path);
+    drawSliderBody(ctx, pts.map(toS), r, track, border, alpha * 0.9, selected, path);
 
     // Ticks
     const span = sliderSpanDuration(bm, o);
@@ -366,9 +374,22 @@ export class StdPlayfield {
       drawHitCircle(ctx, head.x, head.y, r * s, colour, headAlpha, String(info.comboNumber), false, true);
     }
     if (selected) {
-      drawSelectionRing(ctx, head.x, head.y, r);
       const e = toS(path.positionAt(1));
-      drawSelectionRing(ctx, e.x, e.y, r * 0.9);
+      // While one edge is targeted for hitsounding, only its end is ringed, in the timeline's edge colour.
+      const edge = editor.selectedEdge?.id === o.id ? editor.selectedEdge.edge : null;
+      if (edge === null) {
+        drawSelectionRing(ctx, head.x, head.y, r);
+        drawSelectionRing(ctx, e.x, e.y, r * 0.9);
+      } else {
+        const q = edge % 2 === 0 ? head : e;
+        ctx.save();
+        ctx.strokeStyle = '#3de8ff';
+        ctx.lineWidth = Math.max(2, r * 0.12);
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, r * 1.05, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // Slider ball while active
@@ -457,7 +478,7 @@ export class StdPlayfield {
     ctx.restore();
   }
 
-  /** Like holding Alt in stable: each shown object's distance from the previous one, as a distance spacing multiplier. */
+  /** The placement tools' preview under the cursor, with distance snap's circle, and the slider or spinner being placed. */
   private drawPlacement(ctx: CanvasRenderingContext2D, v: View, t: number, r: number) {
     const tool = editor.tool;
     const placing = editor.placing?.kind === 'slider' ? editor.placing : null;
@@ -467,20 +488,7 @@ export class StdPlayfield {
     const firstPoint = !placing;
     const pos = !this.hover ? null : firstPoint ? this.snapHead(this.hover, time) : this.snapNonHead(this.hover);
 
-    if (pos && firstPoint && distanceSnapActive(this.mods) && (tool === 'circle' || tool === 'slider')) {
-      const ds = distanceSnapCentre(time);
-      if (ds) {
-        const c = toScreen(v, ds.centre);
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-        ctx.setLineDash([6, 6]);
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, ds.radius * v.scale, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
+    if (pos && firstPoint && distanceSnapActive(this.mods) && (tool === 'circle' || tool === 'slider')) drawDistanceGuide(ctx, v, distanceSnapCentre(time));
 
     if (tool === 'circle' && pos) {
       const s = toScreen(v, pos);
@@ -605,12 +613,61 @@ export class StdPlayfield {
     return best;
   }
 
+  /**
+   * The edge of `s` under `p` (0 the head, then each repeat, `slides` the tail), if any. Once it repeats, each end
+   * holds several edges: the one nearest the playhead in time.
+   */
+  private edgeUnder(s: Slider, p: Vec2, t: number): { id: number; edge: number } | undefined {
+    const proc = editor.processed;
+    const sh = (proc.info.get(s.id)?.stackHeight ?? 0) * proc.stackOffset;
+    const tail = getSliderPath(s).positionAt(1);
+    const onHead = dist(p, { x: s.x + sh, y: s.y + sh }) <= proc.radius;
+    const onTail = dist(p, { x: tail.x + sh, y: tail.y + sh }) <= proc.radius;
+    const span = sliderSpanDuration(editor.bm, s);
+    let best: number | null = null;
+    for (let i = 0; i <= s.slides; i++) {
+      if (!(i % 2 === 0 ? onHead : onTail)) continue;
+      if (best === null || Math.abs(s.time + i * span - t) < Math.abs(s.time + best * span - t)) best = i;
+    }
+    return best === null ? undefined : { id: s.id, edge: best };
+  }
+
   private hitControlPoint(p: Vec2, v: View, s: Slider): number {
     const verts = [{ x: s.x, y: s.y }, ...s.points];
     // A fingertip needs a bigger target than the cursor.
     const tol = (touchedRecently() ? 16 : 8) / v.scale;
     for (let i = verts.length - 1; i >= 0; i--) if (Math.abs(verts[i].x - p.x) <= tol && Math.abs(verts[i].y - p.y) <= tol) return i;
     return -1;
+  }
+
+  /**
+   * The selection box's handles (transformHandles.ts): with the select tool, nothing being placed or dragged, and some of
+   * the selection on screen. Bigger and further out for a fingertip.
+   */
+  private transformHandles(v: View, t: number): Handle[] | null {
+    if (editor.tool !== 'select' || editor.placing || editor.locked || (this.drag && this.drag.kind !== 'transform')) return null;
+    const sel = editor.selectedObjects;
+    if (!sel.some((o) => this.objectAlpha(o, t) > 0.05)) return null;
+    const b = selectionBox(sel);
+    const touch = touchedRecently();
+    return b && boxHandles(b, v, editor.processed.radius * v.scale + (touch ? 10 : 6), touch ? 48 : 24);
+  }
+
+  private hitHandle(p: Vec2, v: View): Handle | null {
+    const s = toScreen(v, p);
+    const tol = touchedRecently() ? 20 : 8;
+    return this.transformHandles(v, music.time)?.find((h) => Math.abs(h.x - s.x) <= tol && Math.abs(h.y - s.y) <= tol) ?? null;
+  }
+
+  /** One undo step per handle drag; each move redoes the transform from the objects as they were when it began. */
+  private startTransform(handle: Handle, p: Vec2) {
+    const objs = editor.selectedObjects.filter((o) => o.kind !== 'spinner');
+    const box = selectionBox(objs);
+    if (!box) return;
+    // Rotation turns around the Rotate dialog's "selection" pivot: the average of the heads and slider tails.
+    const pivot = editor.rotationCentre();
+    editor.beginChange();
+    this.drag = { kind: 'transform', handle, start: p, box, pivot, objs, originals: new Map(objs.map((o) => [o.id, structuredClone(o)])), moved: false };
   }
 
   // ------------------------------------------------------------------ interaction
@@ -651,13 +708,20 @@ export class StdPlayfield {
           this.toggleRedAnchor(sel, idx);
           return;
         }
+        // A click (no drag) on a point at one of its ends picks that edge, as off the point.
+        const pick = this.edgeUnder(sel, p, t);
         if (!editor.locked) {
           editor.beginChange();
-          this.drag = { kind: 'point', slider: sel, index: idx, moved: false };
-        }
+          this.drag = { kind: 'point', slider: sel, index: idx, moved: false, pick };
+        } else if (pick) pickEdge(pick);
         return;
       }
       if (this.mods.ctrl && this.insertControlPoint(sel, p)) return;
+    }
+    const handle = this.hitHandle(p, v);
+    if (handle) {
+      this.startTransform(handle, p);
+      return;
     }
     // A point of the hovered slider can be dragged straight away.
     const hov = this.hoverSlider;
@@ -682,14 +746,20 @@ export class StdPlayfield {
         editor.toggleSelect(hit.id);
         return;
       }
+      // Like the timeline, clicking the head, a repeat or the tail of the one selected slider targets that edge for
+      // hitsounding. It is picked on release, so dragging from it still just moves the slider.
+      const pick = hit.kind === 'slider' && editor.selection.size === 1 && editor.selection.has(hit.id) ? this.edgeUnder(hit, p, t) : undefined;
       if (!editor.selection.has(hit.id)) editor.select([hit.id]);
-      if (editor.locked) return;
+      if (editor.locked) {
+        if (pick) pickEdge(pick);
+        return;
+      }
       const originals = new Map<number, HitObject>();
       for (const o of editor.selectedObjects) originals.set(o.id, structuredClone(o));
       // Moving objects around changes neither their times nor their shapes, so the frame keeps the snapshot it has:
       // stack heights and slider tails are a frame stale, which no one can see, instead of reprocessing the map.
       editor.beginChange('freeze');
-      this.drag = { kind: 'move', start: p, anchor: hit, anchorStart: { x: hit.x, y: hit.y }, originals, moved: false };
+      this.drag = { kind: 'move', start: p, anchor: hit, anchorStart: { x: hit.x, y: hit.y }, originals, moved: false, pick };
     } else {
       this.drag = { kind: 'box', start: p, end: p, additive: this.mods.ctrl || this.mods.shift };
       if (!this.drag.additive) editor.clearSelection();
@@ -723,11 +793,15 @@ export class StdPlayfield {
       for (const o of editor.bm.hitObjects) {
         const orig = d.originals.get(o.id);
         if (!orig || o.kind === 'spinner') continue;
-        o.x = orig.x;
-        o.y = orig.y;
-        if (o.kind === 'slider' && orig.kind === 'slider') o.points = orig.points.map((q) => ({ ...q }));
+        restorePosition(o, orig);
         translateObject(o, dx, dy);
       }
+      editor.touch();
+    } else if (d.kind === 'transform') {
+      const fn = d.handle.rotate ? rotateTransform(d.pivot, d.start, p, this.mods.shift) : scaleTransform(d.box, d.handle, { x: p.x - d.start.x, y: p.y - d.start.y });
+      for (const o of d.objs) restorePosition(o, d.originals.get(o.id)!);
+      transformObjects(d.objs, fn);
+      d.moved = true;
       editor.touch();
     } else if (d.kind === 'point') {
       const s = d.slider;
@@ -770,11 +844,16 @@ export class StdPlayfield {
       }
       return;
     }
-    if (d.kind === 'move' || d.kind === 'point') {
+    if (d.kind === 'move' || d.kind === 'point' || d.kind === 'transform') {
       if (d.moved) editor.endChange();
       else editor.cancelChange();
     }
-    if (d.kind === 'point' && !d.moved && touchedRecently()) this.openNodeMenu(d.slider, d.index);
+    if (d.kind === 'move' && !d.moved && d.pick) pickEdge(d.pick);
+    if (d.kind === 'point' && !d.moved) {
+      // Touch keeps its node menu, except on the head, where the menu has nothing to offer.
+      if (d.pick && (d.index === 0 || !touchedRecently())) pickEdge(d.pick);
+      else if (touchedRecently()) this.openNodeMenu(d.slider, d.index);
+    }
   }
 
   doubleClick(p: Vec2) {
@@ -853,18 +932,6 @@ export class StdPlayfield {
     return Math.round(editor.snap(music.time));
   }
 
-  private placementSound() {
-    const pl = editor.placement;
-    return (pl.whistle ? 2 : 0) | (pl.finish ? 4 : 0) | (pl.clap ? 8 : 0);
-  }
-
-  private placementSample() {
-    const s = defaultSample();
-    s.normalSet = editor.placement.normalSet;
-    s.additionSet = editor.placement.additionSet;
-    return s;
-  }
-
   private placeCircle(p: Vec2) {
     const time = this.placementTime();
     const pos = clampToPlayfield(this.snapHead(p, time));
@@ -876,8 +943,7 @@ export class StdPlayfield {
       time,
       newCombo: editor.placement.newCombo,
       comboSkip: 0,
-      hitSound: this.placementSound(),
-      sample: this.placementSample(),
+      ...editor.placementSound(),
     };
     editor.addObject(o);
     editor.advanceAfterPlace(o);
@@ -945,8 +1011,7 @@ export class StdPlayfield {
       vertices: placing.vertices,
       slides: placing.slides,
       newCombo: editor.placement.newCombo,
-      hitSound: this.placementSound(),
-      sample: this.placementSample(),
+      ...editor.placementSound(),
     });
     if (!s) {
       editor.emit();
@@ -1058,6 +1123,60 @@ export class StdPlayfield {
       s.length = getSliderPath({ ...s, length: 0 }).rawLength;
     });
   }
+}
+
+function pickEdge(pick: { id: number; edge: number }) {
+  editor.selectedEdge = pick;
+  editor.emit();
+}
+
+/** Distance snap's dashed circle: where an object at that time snaps to around the previous one. */
+function drawDistanceGuide(ctx: CanvasRenderingContext2D, v: View, ds: { centre: Vec2; radius: number } | null) {
+  if (!ds) return;
+  const c = toScreen(v, ds.centre);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.setLineDash([6, 6]);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, ds.radius * v.scale, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Puts `o` back where `orig`, its copy from before the drag, was. */
+function restorePosition(o: HitObject, orig: HitObject) {
+  o.x = orig.x;
+  o.y = orig.y;
+  if (o.kind === 'slider' && orig.kind === 'slider') o.points = orig.points.map((q) => ({ ...q }));
+}
+
+/** The dashed selection box through the scale handles (hs[0] top left, hs[7] bottom right) and the rotate handle on its stem. */
+function drawTransformBox(ctx: CanvasRenderingContext2D, hs: Handle[]) {
+  const size = touchedRecently() ? 14 : 8;
+  const [tl, br, rot] = [hs[0], hs[7], hs[8]];
+  const stem = rot.y < tl.y ? hs[1] : hs[6];
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+  ctx.beginPath();
+  ctx.moveTo(stem.x, stem.y);
+  ctx.lineTo(rot.x, rot.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = '#000';
+  for (const h of hs.slice(0, 8)) {
+    ctx.fillRect(h.x - size / 2, h.y - size / 2, size, size);
+    ctx.strokeRect(h.x - size / 2, h.y - size / 2, size, size);
+  }
+  ctx.beginPath();
+  ctx.arc(rot.x, rot.y, size * 0.65, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {

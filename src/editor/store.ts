@@ -1391,13 +1391,18 @@ export function reverseSliderPath(s: Slider) {
 /** Slider length clamping lives with the other pure placement helpers; re-exported so callers keep one import. */
 export { snapSliderLength } from './placement';
 
+/** osu!mania key count from the circle size: 1K to 10K, or two stages up to 18K (9K co-op), like stable. */
+export function maniaKeys(cs: number): number {
+  return Math.max(1, Math.min(18, Math.round(cs)));
+}
+
 export function maniaColumn(x: number, keys: number): number {
-  const k = Math.max(1, Math.round(keys));
+  const k = maniaKeys(keys);
   return Math.min(k - 1, Math.max(0, Math.floor((x * k) / 512)));
 }
 
 export function maniaX(column: number, keys: number): number {
-  const k = Math.max(1, Math.round(keys));
+  const k = maniaKeys(keys);
   return Math.floor(((column + 0.5) * 512) / k);
 }
 

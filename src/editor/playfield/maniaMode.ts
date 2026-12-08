@@ -2,7 +2,7 @@
 import { music } from '../../audio/music';
 import { redLineAt } from '../../osu/timing';
 import { defaultSample, newObjectId, type HitObject } from '../../osu/types';
-import { editor, maniaColumn, maniaX } from '../store';
+import { editor, maniaColumn, maniaKeys, maniaX } from '../store';
 import { drawBeatLines } from './scrolling';
 import type { Modifiers } from './snapping';
 import type { PlayfieldMode } from './types';
@@ -10,6 +10,8 @@ import type { PlayfieldMode } from './types';
 type Drag =
   | { kind: 'place'; column: number; start: number; end: number }
   | { kind: 'move'; startTime: number; startCol: number; originals: Map<number, { time: number; endTime?: number; col: number }>; moved: boolean }
+  /** A hold note's end dragged to change its length. */
+  | { kind: 'end'; hold: Extract<HitObject, { kind: 'hold' }>; moved: boolean }
   | { kind: 'box'; x0: number; t0: number; x1: number; y1: number; additive: boolean };
 
 export class ManiaMode implements PlayfieldMode {
@@ -26,7 +28,7 @@ export class ManiaMode implements PlayfieldMode {
   }
 
   private get keys() {
-    return Math.max(1, Math.round(editor.bm.difficulty.circleSize));
+    return maniaKeys(editor.bm.difficulty.circleSize);
   }
 
   layout(w: number, h: number) {
@@ -178,6 +180,14 @@ export class ManiaMode implements PlayfieldMode {
       }
       if (!editor.selection.has(hit.id)) editor.select([hit.id]);
       if (editor.tool !== 'select') editor.tool = 'select';
+      // The top cap of a hold note drags its end, like stable.
+      const noteH = Math.max(8, this.colW * 0.3);
+      if (hit.kind === 'hold' && y < this.yAtTime(hit.endTime, t) + noteH / 2 && y < this.yAtTime(hit.time, t) - noteH) {
+        editor.select([hit.id]);
+        editor.beginChange();
+        this.drag = { kind: 'end', hold: hit, moved: false };
+        return;
+      }
       const originals = new Map<number, { time: number; endTime?: number; col: number }>();
       for (const o of editor.selectedObjects) originals.set(o.id, { time: o.time, endTime: o.kind === 'hold' ? o.endTime : undefined, col: maniaColumn(o.x, this.keys) });
       editor.beginChange();
@@ -228,6 +238,11 @@ export class ManiaMode implements PlayfieldMode {
       }
       if (dt !== 0 || dc !== 0) d.moved = true;
       editor.touch();
+    } else if (d.kind === 'end') {
+      const end = Math.max(d.hold.time + 1, Math.round(editor.snap(this.timeAtY(y, t))));
+      if (end !== d.hold.endTime) d.moved = true;
+      d.hold.endTime = end;
+      editor.touch();
     }
   }
 
@@ -235,7 +250,7 @@ export class ManiaMode implements PlayfieldMode {
     const d = this.drag;
     this.drag = null;
     if (!d) return;
-    if (d.kind === 'move') {
+    if (d.kind === 'move' || d.kind === 'end') {
       if (d.moved) editor.endChange();
       else editor.cancelChange();
     } else if (d.kind === 'place') {

@@ -1,7 +1,7 @@
 // Global keyboard + wheel bindings, following the osu! stable editor's defaults.
 import { music } from '../audio/music';
 import { activePlayfield } from './ui/Playfield';
-import { editor, maniaColumn, maniaX, type Tool } from './store';
+import { editor, maniaColumn, maniaKeys, maniaX, type Tool } from './store';
 import { design } from './storyboard/design';
 import { optionsOpen } from '../ui/options';
 import { promptOpen } from '../ui/prompt';
@@ -34,7 +34,7 @@ function setTool(n: number) {
 }
 
 function maniaShiftColumns(dir: number) {
-  const keys = Math.round(editor.bm.difficulty.circleSize);
+  const keys = maniaKeys(editor.bm.difficulty.circleSize);
   const sel = editor.selectedObjects;
   if (!sel.length) return;
   const cols = sel.map((o) => maniaColumn(o.x, keys) + dir);

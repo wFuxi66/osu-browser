@@ -17,6 +17,7 @@ SampleSet: Soft
 StackLeniency: 0.7
 Mode: 0
 LetterboxInBreaks: 0
+StoryFireInFront: 0
 WidescreenStoryboard: 1
 
 [Editor]
@@ -107,6 +108,10 @@ describe('parser/serializer', () => {
     const strip = (b: typeof bm) => JSON.parse(JSON.stringify({ ...b, hitObjects: b.hitObjects.map(({ id: _id, ...rest }) => rest) }));
     expect(strip(again)).toEqual(strip(bm));
     expect(text).toContain('Sprite,Background,Centre,"sb/a.png",320,240\r\n F,0,1000,2000,0,1');
+    // Kept, and written only when off, where stable writes it.
+    expect(bm.general.storyFireInFront).toBe(false);
+    expect(text).toContain('LetterboxInBreaks: 0\r\nStoryFireInFront: 0\r\n');
+    expect(serializeBeatmap(parseOsu(SAMPLE.replace('StoryFireInFront: 0\n', '')))).not.toContain('StoryFireInFront');
     // Serializing twice is stable.
     expect(serializeBeatmap(again)).toBe(text);
   });

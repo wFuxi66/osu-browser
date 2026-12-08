@@ -228,7 +228,8 @@ export function SetupDialog() {
               <Check label="Widescreen Support" checked={g.widescreenStoryboard} onChange={(v) => set((b) => (b.general.widescreenStoryboard = v))} /><br />
               <Check label="Display epilepsy warning" checked={g.epilepsyWarning} onChange={(v) => set((b) => (b.general.epilepsyWarning = v))} /><br />
               <Check label="Letterbox during breaks" checked={g.letterboxInBreaks} disabled={mode === 3} onChange={(v) => set((b) => (b.general.letterboxInBreaks = v))} /><br />
-              <Check label="Use skin sprites in storyboard" checked={g.useSkinSprites} onChange={(v) => set((b) => (b.general.useSkinSprites = v))} />
+              <Check label="Use skin sprites in storyboard" checked={g.useSkinSprites} onChange={(v) => set((b) => (b.general.useSkinSprites = v))} /><br />
+              <Check label="Display storyboard in front of combo fire" checked={g.storyFireInFront} onChange={(v) => set((b) => (b.general.storyFireInFront = v))} />
               <Row label="Preferred skin"><input value={g.skinPreference} placeholder="(none)" onChange={(e) => set((b) => (b.general.skinPreference = e.target.value))} /></Row>
             </GroupBox>
             <GroupBox title="Background">

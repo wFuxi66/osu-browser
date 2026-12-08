@@ -148,3 +148,51 @@ export function juiceStreamPath(vertices: { time: number; x: number }[], velocit
   }
   return { head, points, length };
 }
+
+/** A juice stream control point as the compose view edits it; `down`: its segment runs down the playfield, not up. */
+export interface StreamHandle {
+  time: number;
+  x: number;
+  down: boolean;
+}
+
+/**
+ * A juice stream's control points as (time, x) handles: each sits at the time its distance along the control polygon
+ * is reached, so on a straight-segment stream the handles are its corners. A red anchor's two points share one handle
+ * position.
+ */
+export function streamHandles(s: Slider, velocity: number): StreamHandle[] {
+  const pts = [{ x: s.x, y: s.y }, ...s.points];
+  let d = 0;
+  const out = pts.map((p, i) => {
+    const q = pts[Math.max(0, i - 1)];
+    d += Math.hypot(p.x - q.x, p.y - q.y);
+    return { time: s.time + d / velocity, x: p.x, down: p.y > q.y };
+  });
+  // A straight stream ends at its length, which whole-pixel points only approximate; editing must not move the end.
+  if (s.curveType === 'L' && out.length > 1) out[out.length - 1].time = s.time + s.length / velocity;
+  return out;
+}
+
+/**
+ * Rebuilds a juice stream from (time, x) handles the way juiceStreamPath does (each segment as long as its time allows,
+ * the sideways part limited to that), keeping the curve type and each segment's vertical direction. Straight streams
+ * get exactly the handles' duration; curves keep their drawn length, like dragging a slider's points.
+ */
+export function setStreamHandles(s: Slider, handles: StreamHandle[], velocity: number) {
+  let x = Math.round(clampX(handles[0].x));
+  let y = s.y;
+  const points: Vec2[] = [];
+  for (let i = 1; i < handles.length; i++) {
+    const dd = Math.max(0, (handles[i].time - handles[i - 1].time) * velocity);
+    const dx = Math.max(-dd, Math.min(dd, clampX(handles[i].x) - x));
+    x += dx;
+    y += (handles[i].down ? 1 : -1) * Math.sqrt(Math.max(0, dd * dd - dx * dx));
+    points.push({ x: Math.round(x), y: Math.round(y) });
+  }
+  s.time = handles[0].time;
+  s.x = Math.round(clampX(handles[0].x));
+  s.points = points;
+  if (s.curveType === 'P' && points.length !== 2) s.curveType = 'B';
+  s.length = s.curveType === 'L' ? (handles[handles.length - 1].time - handles[0].time) * velocity : getSliderPath({ ...s, length: 0 }).rawLength;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { catchObjects, juiceStreamPath, markHyperdashes, sliderVelocity } from './catch';
+import { catchObjects, juiceStreamPath, markHyperdashes, setStreamHandles, sliderVelocity, streamHandles } from './catch';
 import { getSliderPath } from './curves';
-import { createEmptyBeatmap, defaultSample, newObjectId, type HitObject } from './types';
+import { createEmptyBeatmap, defaultSample, newObjectId, type HitObject, type Slider } from './types';
 
 function beatmap(objects: Partial<HitObject>[]) {
   const bm = createEmptyBeatmap();
@@ -35,6 +35,26 @@ describe('osu!catch', () => {
     expect(fruits.map((f) => Math.round(f.x))).toEqual([100, 300, 100]);
     expect(objs.filter((o) => o.kind === 'droplet').length).toBe(2);
     expect(objs.some((o) => o.kind === 'tiny')).toBe(true);
+  });
+
+  it('edits a juice stream through its (time, x) handles', () => {
+    const vel = 0.2;
+    const { head, points, length } = juiceStreamPath([{ time: 0, x: 100 }, { time: 500, x: 150 }, { time: 1000, x: 160 }], vel);
+    const s = { kind: 'slider', id: 1, x: head.x, y: head.y, time: 0, curveType: 'L', points, slides: 1, length } as never as Slider;
+    const hs = streamHandles(s, vel);
+    // Points are whole osu!pixels, so a handle's time can be off by a pixel's worth of travel.
+    const near = (got: typeof hs, want: number[][]) => got.forEach((h, i) => expect([Math.abs(h.time - want[i][0]) < 10, h.x]).toEqual([true, want[i][1]]));
+    near(hs, [[0, 100], [500, 150], [1000, 160]]);
+    // Unchanged handles give back the same stream.
+    setStreamHandles(s, hs, vel);
+    expect(s.points).toEqual(points);
+    expect(s.length).toBeCloseTo(length);
+    // Moving the middle point keeps the last one at its time and x.
+    hs[1] = { ...hs[1], time: 250, x: 120 };
+    setStreamHandles(s, hs, vel);
+    const after = streamHandles(s, vel);
+    near(after, [[0, 100], [250, 120], [1000, 160]]);
+    expect(s.length).toBeCloseTo(200);
   });
 
   it('flags hyperdashes for jumps the catcher cannot walk', () => {

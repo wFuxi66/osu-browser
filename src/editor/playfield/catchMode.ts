@@ -8,21 +8,28 @@ import {
   fruitRadius,
   juiceStreamPath,
   markHyperdashes,
+  setStreamHandles,
   sliderVelocity,
+  streamHandles,
   type CatchObject,
+  type StreamHandle,
 } from '../../osu/catch';
 import { comboColourIndex } from '../../osu/processing';
 import { redLineAt } from '../../osu/timing';
-import { defaultSample, newObjectId, type HitObject, type Rgb } from '../../osu/types';
+import { defaultSample, newObjectId, type HitObject, type Rgb, type Slider } from '../../osu/types';
 import { comboColours } from '../../skin/skin';
+import { touchedRecently } from '../../ui/touch';
 import { rgba, shade } from '../render/draw';
 import { editor, shiftObjectTime, translateObject } from '../store';
 import { drawBeatLines } from './scrolling';
-import { distanceSnapActive, expectedDistance, type Modifiers } from './snapping';
+import { distanceSnapActive, expectedDistance, gridSnapActive, type Modifiers } from './snapping';
+import { nodeMenu } from './stdPlayfield';
 import type { PlayfieldMode } from './types';
 
 type Drag =
   | { kind: 'move'; startTime: number; startX: number; originals: Map<number, HitObject>; moved: boolean }
+  /** A juice stream's control point (and its red-anchor twin) dragged in time and x. */
+  | { kind: 'handle'; stream: Slider; index: number; twin: number; handles: StreamHandle[]; vel: number; moved: boolean }
   | { kind: 'box'; x0: number; t0: number; x1: number; y1: number; additive: boolean }
   | { kind: 'banana'; start: number; end: number };
 
@@ -92,7 +99,7 @@ export class CatchMode implements PlayfieldMode {
 
   /** Catch distance snap: put the object exactly the expected distance left or right of the previous one. */
   private snapX(x: number, time: number, exclude?: Set<number>): number {
-    x = Math.max(0, Math.min(CATCH_WIDTH, x));
+    x = Math.max(0, Math.min(CATCH_WIDTH, this.gridX(x)));
     if (distanceSnapActive(this.mods)) {
       const prev = this.previous(time, exclude);
       if (prev) {
@@ -102,6 +109,12 @@ export class CatchMode implements PlayfieldMode {
       }
     }
     return Math.round(x);
+  }
+
+  /** Grid snap across the playfield (catch has no y to snap), like stable's grid on the osu! playfield; Shift flips it. */
+  private gridX(x: number): number {
+    const g = editor.gridSize;
+    return gridSnapActive(this.mods) ? Math.round(x / g) * g : x;
   }
 
   // ------------------------------------------------------------------ drawing
@@ -119,6 +132,15 @@ export class CatchMode implements PlayfieldMode {
     ctx.strokeStyle = 'rgba(255,255,255,0.25)';
     ctx.lineWidth = 1;
     ctx.strokeRect(x0, -1, x1 - x0, this.h + 2);
+    if (gridSnapActive(this.mods)) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+      ctx.beginPath();
+      for (let gx = editor.gridSize; gx < CATCH_WIDTH; gx += editor.gridSize) {
+        ctx.moveTo(this.sx(gx), 0);
+        ctx.lineTo(this.sx(gx), this.h);
+      }
+      ctx.stroke();
+    }
     drawBeatLines(ctx, bm, editor.beatDivisor, tStart, tEnd, (time) => this.yAtTime(time, t), x0, x1);
 
     const objs = this.objects();
@@ -157,6 +179,8 @@ export class CatchMode implements PlayfieldMode {
     }
 
     this.drawCatcher(ctx, t, objs);
+    const stream = this.selectedStream();
+    if (stream) this.drawHandles(ctx, t, stream);
 
     // Placement previews
     const tool = editor.tool;
@@ -214,6 +238,26 @@ export class CatchMode implements PlayfieldMode {
       ctx.lineTo(this.sx(prev.x + dir * d), 0);
     }
     ctx.stroke();
+    ctx.restore();
+  }
+
+  /** The selected juice stream's control polygon and points: red anchors red, curve points white. */
+  private drawHandles(ctx: CanvasRenderingContext2D, t: number, s: Slider) {
+    const hs = streamHandles(s, sliderVelocity(editor.bm, s.time));
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    hs.forEach((h, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, this.sx(h.x), this.yAtTime(h.time, t)));
+    ctx.stroke();
+    hs.forEach((h, i) => {
+      ctx.fillStyle = twinOf(s, i) >= 0 ? '#ff4040' : '#fff';
+      ctx.strokeStyle = '#000';
+      ctx.beginPath();
+      ctx.arc(this.sx(h.x), this.yAtTime(h.time, t), i === 0 ? 6 : 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
     ctx.restore();
   }
 
@@ -372,6 +416,7 @@ export class CatchMode implements PlayfieldMode {
       else if (button === 0) this.addStreamVertex(x, y, t);
       return;
     }
+    if (this.streamPointerDown(x, y, button, t)) return;
     const hit = this.hitTest(x, y, t);
     if (button === 2) {
       if (hit) editor.deleteObject(hit.id);
@@ -413,11 +458,126 @@ export class CatchMode implements PlayfieldMode {
     }
   }
 
+  // ------------------------------------------------------------------ juice stream editing
+
+  /** The one selected juice stream, whose points can be edited (select tool). */
+  private selectedStream(): Slider | null {
+    if (editor.tool !== 'select' || editor.selection.size !== 1) return null;
+    const o = editor.selectedObjects[0];
+    return o?.kind === 'slider' ? o : null;
+  }
+
+  /**
+   * Point editing on the selected juice stream, like a slider's on the osu! playfield: drag a point in time and x, Ctrl+click
+   * a point to make it red or white, Ctrl+click the body to add one, right-click a point to remove it. Touch: tap a point
+   * for its menu, long-press the body to add one. Returns whether the press was used.
+   */
+  private streamPointerDown(px: number, py: number, button: number, t: number): boolean {
+    const s = this.selectedStream();
+    if (!s) return false;
+    const vel = sliderVelocity(editor.bm, s.time);
+    const handles = streamHandles(s, vel);
+    const reach = touchedRecently() ? 16 : 8;
+    let index = -1;
+    let best = reach;
+    handles.forEach((h, i) => {
+      const d = Math.hypot(this.sx(h.x) - px, this.yAtTime(h.time, t) - py);
+      if (d <= best) [best, index] = [d, i];
+    });
+    if (index < 0) {
+      // Add a point on the body: Ctrl+click, or a long press on touch.
+      if (!((button === 0 && this.mods.ctrl) || (button === 2 && touchedRecently())) || !this.onStream(px, py, t, s)) return false;
+      const time = Math.round(editor.snap(this.timeAtY(py, t)));
+      const k = handles.findIndex((h) => h.time > time);
+      if (k <= 0 || handles[k - 1].time >= time) return true;
+      const a = handles[k - 1];
+      const b = handles[k];
+      handles.splice(k, 0, { time, x: a.x + ((b.x - a.x) * (time - a.time)) / (b.time - a.time), down: b.down });
+      editor.commit(() => setStreamHandles(s, handles, vel));
+      return true;
+    }
+    if (button === 2) {
+      this.removeStreamPoint(s, index);
+      return true;
+    }
+    if (button !== 0) return false;
+    if (this.mods.ctrl) {
+      this.toggleStreamRed(s, index);
+      return true;
+    }
+    if (editor.locked) return true;
+    editor.beginChange();
+    this.drag = { kind: 'handle', stream: s, index, twin: twinOf(s, index), handles, vel, moved: false };
+    return true;
+  }
+
+  /** Whether a screen point is on the stream's drawn body. */
+  private onStream(px: number, py: number, t: number, s: Slider): boolean {
+    const r = Math.max(6, fruitRadius(editor.bm.difficulty.circleSize) * this.scale);
+    const parts = this.objects().filter((c) => c.parent === s);
+    return parts.some((c, i) => {
+      const a = { x: this.sx(c.x), y: this.yAtTime(c.time, t) };
+      const b = parts[i + 1] ? { x: this.sx(parts[i + 1].x), y: this.yAtTime(parts[i + 1].time, t) } : a;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const k = dx || dy ? Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / (dx * dx + dy * dy))) : 0;
+      return Math.hypot(px - a.x - k * dx, py - a.y - k * dy) <= r;
+    });
+  }
+
+  private removeStreamPoint(s: Slider, index: number) {
+    const vel = sliderVelocity(editor.bm, s.time);
+    const handles = streamHandles(s, vel);
+    const twin = twinOf(s, index);
+    if (index === 0 || handles.length - (twin >= 0 ? 2 : 1) < 2) return;
+    handles.splice(twin >= 0 ? Math.min(index, twin) : index, twin >= 0 ? 2 : 1);
+    editor.commit(() => setStreamHandles(s, handles, vel));
+  }
+
+  /** A red anchor (two points in the same place) becomes one curve point, and the other way round. */
+  private toggleStreamRed(s: Slider, index: number) {
+    const vel = sliderVelocity(editor.bm, s.time);
+    const handles = streamHandles(s, vel);
+    const twin = twinOf(s, index);
+    if (index === 0 || (twin < 0 && index === handles.length - 1)) return;
+    if (twin >= 0) handles.splice(Math.max(index, twin), 1);
+    else handles.splice(index, 0, { ...handles[index] });
+    editor.commit(() => {
+      // A straight stream with a curve point would draw no curve, so it becomes bezier, like stable.
+      if (twin >= 0 && s.curveType === 'L') s.curveType = 'B';
+      setStreamHandles(s, handles, vel);
+    });
+  }
+
+  private openStreamMenu(s: Slider, index: number, t: number) {
+    const h = streamHandles(s, sliderVelocity(editor.bm, s.time))[index];
+    const close = () => {
+      nodeMenu.current = null;
+      editor.emit();
+    };
+    nodeMenu.current = {
+      sliderId: s.id,
+      x: this.sx(h.x),
+      y: this.yAtTime(h.time, t),
+      red: twinOf(s, index) >= 0,
+      canDelete: index > 0 && s.points.length > 1,
+      toggleRed: () => {
+        this.toggleStreamRed(s, index);
+        close();
+      },
+      remove: () => {
+        this.removeStreamPoint(s, index);
+        close();
+      },
+    };
+    editor.emit();
+  }
+
   private addStreamVertex(x: number, y: number, t: number) {
     const s = this.stream!;
     const time = Math.round(editor.snap(this.timeAtY(y, t)));
     if (time <= s[s.length - 1].time) return;
-    s.push({ time, x: Math.round(Math.max(0, Math.min(CATCH_WIDTH, this.osuX(x)))) });
+    s.push({ time, x: Math.round(Math.max(0, Math.min(CATCH_WIDTH, this.gridX(this.osuX(x))))) });
   }
 
   private sampleForPlacement() {
@@ -509,6 +669,16 @@ export class CatchMode implements PlayfieldMode {
       }
       if (dt || dx) d.moved = true;
       editor.touch();
+    } else if (d.kind === 'handle') {
+      const h = d.handles.map((q) => ({ ...q }));
+      const prev = h[Math.min(d.index, d.twin < 0 ? d.index : d.twin) - 1];
+      const next = h[Math.max(d.index, d.twin) + 1];
+      const time = Math.min(next?.time ?? Infinity, Math.max(prev?.time ?? -Infinity, Math.round(editor.snap(this.timeAtY(y, t)))));
+      const nx = Math.round(Math.max(0, Math.min(CATCH_WIDTH, this.gridX(this.osuX(x)))));
+      for (const i of [d.index, d.twin]) if (i >= 0) h[i] = { ...h[i], time, x: nx };
+      setStreamHandles(d.stream, h, d.vel);
+      d.moved = true;
+      editor.touch();
     }
   }
 
@@ -516,9 +686,10 @@ export class CatchMode implements PlayfieldMode {
     const d = this.drag;
     this.drag = null;
     if (!d) return;
-    if (d.kind === 'move') {
+    if (d.kind === 'move' || d.kind === 'handle') {
       if (d.moved) editor.endChange();
       else editor.cancelChange();
+      if (d.kind === 'handle' && !d.moved && touchedRecently()) this.openStreamMenu(d.stream, d.index, music.time);
     } else if (d.kind === 'banana') {
       const end = d.end > d.start ? d.end : Math.round(d.start + redLineAt(editor.bm, d.start).beatLength * 2);
       const { sample, hitSound } = this.sampleForPlacement();
@@ -563,4 +734,11 @@ export class CatchMode implements PlayfieldMode {
   commitPlacement() {
     if (this.stream) this.finishStream();
   }
+}
+
+/** The index of a control point's red-anchor twin (the same point repeated next to it), or -1. */
+function twinOf(s: Slider, i: number): number {
+  const pts = [{ x: s.x, y: s.y }, ...s.points];
+  const same = (j: number) => i > 0 && j > 0 && j < pts.length && pts[j].x === pts[i].x && pts[j].y === pts[i].y;
+  return same(i + 1) ? i + 1 : same(i - 1) ? i - 1 : -1;
 }

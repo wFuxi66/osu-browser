@@ -150,6 +150,7 @@ const RUN: Record<string, () => void> = {
   grid3: () => editor.setGridSize(16),
   grid4: () => editor.setGridSize(32),
   lock: () => { editor.locked = !editor.locked; editor.emit(); },
+  liveMapping: () => { editor.liveMapping = !editor.liveMapping; editor.emit(); },
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`divisor${n}`, () => editor.setBeatDivisor(n)])),
 
   newCombo: () => editor.toggleNewCombo(),
@@ -186,6 +187,14 @@ export function handleKeyDown(e: KeyboardEvent) {
   const code = layoutCode(e);
   const combo = comboOf(e, code);
   const action = combo ? actionFor(combo, editor.prefs.keybinds) : undefined;
+
+  // Live mapping: while the song plays, the gameplay hit keys place circles instead of running their editor actions.
+  const live = editor.liveMapping && music.playing && editor.screen === 'compose' ? activePlayfield.current?.liveHit : undefined;
+  if (live && combo && /^hit[12]$/.test(actionFor(combo, editor.prefs.keybinds, 'test') ?? '')) {
+    e.preventDefault();
+    if (!e.repeat) live.call(activePlayfield.current);
+    return;
+  }
 
   // The screen keys work everywhere, before Design's own keys.
   if (action && SCREEN_ACTIONS.has(action)) {

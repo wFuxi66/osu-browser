@@ -135,7 +135,9 @@ export function Playfield() {
       const r = canvas.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
-    type ModKeys = { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean };
+    /** Live mapping with the song playing: single-finger gestures place circles instead (see `down`). */
+    const liveTouch = () => editor.hasProject && editor.liveMapping && music.playing && !!activePlayfield.current?.liveHit;
+    type ModKeys ={ shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean };
     let keyMods: ModKeys = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
     const syncMods = (e: ModKeys) => {
       if (!mode) return;
@@ -163,7 +165,16 @@ export function Playfield() {
       edgeRaf = requestAnimationFrame(edgeStep);
     };
     const down = (e: PointerEvent) => {
-      if (!editor.hasProject || e.pointerType === 'touch' || e.button !== 0) return;
+      if (!editor.hasProject) return;
+      // Live mapping on touch: the finger going down places the circle, on the beat it lands on (a tap would wait for
+      // the lift, which comes late).
+      if (e.pointerType === 'touch' && liveTouch()) {
+        const p = local(e);
+        const m = ensureMode();
+        if (m.inPlayfield?.(p.x, p.y) !== false) m.liveHit?.(p.x, p.y);
+        return;
+      }
+      if (e.pointerType === 'touch' || e.button !== 0) return;
       syncMods(e);
       canvas.setPointerCapture(e.pointerId);
       const p = local(e);
@@ -235,7 +246,7 @@ export function Playfield() {
       },
       previewOnly: () => editor.hasProject && !!ensureMode().touchPreview?.(),
       press: (x, y, kind) => {
-        if (!editor.hasProject) return;
+        if (!editor.hasProject || liveTouch()) return;
         syncMods(keyMods);
         if (kind === 'tap' && editor.leavePlacement(ensureMode().inPlayfield?.(x, lift(y)) === false)) return;
         ensureMode().pointerDown(x, lift(y), kind === 'long' ? 2 : 0, kind === 'drag');
@@ -246,8 +257,8 @@ export function Playfield() {
       },
       release: () => mode?.pointerUp(),
       leave: () => mode?.pointerLeave(),
-      doubleTap: (x, y) => mode?.doubleClick(x, y),
-      multiTap: (n) => editor.hasProject && undoTap(n, () => editor.undo(), () => editor.redo()),
+      doubleTap: (x, y) => !liveTouch() && mode?.doubleClick(x, y),
+      multiTap: (n) => editor.hasProject && !liveTouch() && undoTap(n, () => editor.undo(), () => editor.redo()),
       pinch: {
         start: () => {
           swipeSteps = 0;

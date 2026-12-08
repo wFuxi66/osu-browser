@@ -25,6 +25,8 @@ export interface PlayfieldMode {
   dragging?(): boolean;
   /** Handle Escape; returns true if something was cancelled. */
   cancel(): boolean;
+  /** Live mapping: place a circle now, at (x, y) or else at the cursor. */
+  liveHit?(x?: number, y?: number): void;
   /** Finish an in-progress placement (Enter). */
   commitPlacement?(): void;
 }

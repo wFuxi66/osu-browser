@@ -23,6 +23,7 @@ import {
 import { sliderFromShape } from '../placement';
 import { clampMoveToPlayfield, editor, PLAYFIELD_H, PLAYFIELD_W, translateObject } from '../store';
 import { touchedRecently } from '../../ui/touch';
+import { shortcutOf } from '../keybinds';
 import { clampToPlayfield, distanceSnapActive, distanceSnapCentre, gridSnapActive, snapPosition, type Modifiers } from './snapping';
 
 type Drag =
@@ -72,8 +73,7 @@ export class StdPlayfield {
   }
 
   /** Alpha of an object at time t (0 = invisible). */
-  private objectAlpha(o: HitObject, t: number): number {
-    const p = editor.processed;
+  private objectAlpha(o: HitObject, t: number, p = editor.processed): number {
     const end = p.info.get(o.id)?.endTime ?? o.time;
     const appear = o.time - p.preempt;
     if (t < appear) return 0;
@@ -159,6 +159,8 @@ export class StdPlayfield {
     }
     ctx.restore();
 
+    this.drawReference(ctx, v, t);
+
     const visible = this.visibleScan(t);
     const shown = visible.objects;
 
@@ -216,6 +218,78 @@ export class StdPlayfield {
       ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y));
       ctx.restore();
     }
+
+    if (editor.liveMapping) this.drawLiveMappingHint(ctx, v);
+  }
+
+  /**
+   * File → Open Difficulty → For Reference: the other difficulty's objects as faint outlines behind this one's, on its
+   * own approach and fade timing. Only its visible window is drawn, found by a binary search like visibleScan.
+   */
+  private drawReference(ctx: CanvasRenderingContext2D, v: View, t: number) {
+    const ref = editor.reference;
+    if (!ref) return;
+    const { bm, processed: p } = ref;
+    const objs = bm.hitObjects;
+    const fo = this.fadeOutDuration();
+    const r = p.radius * v.scale;
+    const lookBack = Math.max(p.preempt, (Number.isFinite(p.maxDuration) ? p.maxDuration : 0) + fo);
+    ctx.save();
+    ctx.strokeStyle = '#fff';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let i = firstAtOrAfter(objs, t - lookBack); i < objs.length; i++) {
+      const o = objs[i];
+      if (o.time - p.preempt > t) break;
+      const alpha = this.objectAlpha(o, t, p) * 0.35;
+      if (alpha <= 0) continue;
+      ctx.globalAlpha = alpha;
+      if (o.kind === 'spinner') {
+        const c = toScreen(v, { x: 256, y: 192 });
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, SPINNER_RADIUS * v.scale, 0, Math.PI * 2);
+        ctx.stroke();
+        continue;
+      }
+      const sh = (p.info.get(o.id)?.stackHeight ?? 0) * p.stackOffset;
+      const toS = (q: Vec2) => toScreen(v, { x: q.x + sh, y: q.y + sh });
+      if (o.kind === 'slider') {
+        const path = getSliderPath(o);
+        // One translucent stroke, so the body doesn't darken where it crosses itself.
+        ctx.globalAlpha = alpha * 0.5;
+        ctx.lineWidth = r * 1.8;
+        strokePolyline(ctx, path.points.map(toS));
+        ctx.globalAlpha = alpha;
+        const e = toS(path.positionAt(1));
+        ctx.lineWidth = Math.max(1.5, r * 0.1);
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, r * 0.9, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      const h = toS(o);
+      ctx.lineWidth = Math.max(1.5, r * 0.12);
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, r * 0.9, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Says live mapping is on, and how to place, along the playfield's bottom edge. */
+  private drawLiveMappingHint(ctx: CanvasRenderingContext2D, v: View) {
+    const binds = editor.prefs.keybinds;
+    const keys = [shortcutOf('hit1', binds), shortcutOf('hit2', binds)].filter(Boolean).join('/');
+    const how = touchedRecently() ? 'tap the playfield' : `press ${keys || 'the hit keys'}`;
+    const at = toScreen(v, { x: 256, y: PLAYFIELD_H });
+    ctx.save();
+    ctx.fillStyle = '#ff6060';
+    ctx.font = '600 13px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+    ctx.shadowBlur = 3;
+    ctx.fillText(`● Live mapping: ${how} while the song plays to place circles`, at.x, at.y - 8);
+    ctx.restore();
   }
 
   private hitAnimation(o: HitObject, t: number, endTime: number) {
@@ -807,6 +881,14 @@ export class StdPlayfield {
     };
     editor.addObject(o);
     editor.advanceAfterPlace(o);
+  }
+
+  /**
+   * Live mapping: a circle at `p` (a tap) or the cursor, on the tick nearest the song's time, with the placement
+   * panel's hitsounds and new combo and the usual stack, distance and grid snap (the playhead isn't advanced: it plays).
+   */
+  liveHit(p?: Vec2) {
+    this.placeCircle(p ?? this.hover ?? { x: PLAYFIELD_W / 2, y: PLAYFIELD_H / 2 });
   }
 
   /** Desktop slider tool: the head is where the pointer went down; the drag's end is the tail. */

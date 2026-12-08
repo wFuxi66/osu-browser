@@ -108,6 +108,11 @@ class Editor {
     | { kind: 'spinner'; time: number; /** Where a desktop drag would end it (null until dragged). */ end: number | null }
     | null = null;
   metronome = false;
+  /** Compose → Enable live mapping mode: while the song plays, the gameplay hit keys place circles. */
+  liveMapping = false;
+  /** File → Open Difficulty → For Reference: the difficulty drawn faintly behind this one. Never saved into the map. */
+  referenceId: string | null = null;
+  private referenceCache: { bm: Beatmap; processed: ProcessedBeatmap } | null = null;
   /** Timing tab: "Move already placed notes when changing the offset/BPM". */
   moveNotesWithTiming = true;
 
@@ -151,6 +156,14 @@ class Editor {
     const value = this.changeOpen && this.changeMode === 'freeze' && prev ? prev : processBeatmap(this.bm, this.changeOpen ? prev : undefined);
     this.processedCache = { rev: this.contentRev, value };
     return value;
+  }
+
+  /** The reference difficulty and its derived data, processed once (it isn't edited while it's a reference). */
+  get reference(): { bm: Beatmap; processed: ProcessedBeatmap } | null {
+    const d = this.referenceId ? this.project?.difficulties.find((x) => x.id === this.referenceId) : undefined;
+    if (!d || d === this.project!.difficulties[this.diffIndex]) return null;
+    if (this.referenceCache?.bm !== d.beatmap) this.referenceCache = { bm: d.beatmap, processed: processBeatmap(d.beatmap) };
+    return this.referenceCache;
   }
 
   /** True while a drag (or another continuous change) is open. */
@@ -249,6 +262,7 @@ class Editor {
     this.redoStack = [];
     this.dirty = false;
     this.placing = null;
+    this.referenceId = null;
     this.savedSnapshot = cloneBeatmap(this.bm);
     this.screen = 'compose';
     this.tool = 'select';
@@ -347,6 +361,7 @@ class Editor {
     const prevAudio = this.bm.general.audioFilename;
     rememberEditorTime(this.project.difficulties[this.diffIndex].id, t);
     this.diffIndex = i;
+    if (this.referenceId === this.project.difficulties[i].id) this.referenceId = null;
     this.applyAudioPrefs();
     this.selection.clear();
     this.selectedEdge = null;
@@ -1049,13 +1064,21 @@ class Editor {
     }
     const all = (f: (o: HitObject) => boolean) => sel.every(f);
     const bit = (b: number) => (o: HitObject) => (o.kind === 'slider' ? o.edgeSounds.every((e) => e & b) : (o.hitSound & b) !== 0);
+    // A slider's edges count too; an edge set of 0 plays the slider's own set (see objectSoundEvents).
+    const common = (which: 'normal' | 'addition') => {
+      const sets = sel.flatMap((o) => {
+        const own = which === 'normal' ? o.sample.normalSet : o.sample.additionSet;
+        return o.kind === 'slider' ? [own, ...o.edgeSets.map((e) => e[which] || own)] : [own];
+      });
+      return sets.every((s) => s === sets[0]) ? sets[0] : (-1 as unknown as SampleSet);
+    };
     return {
       whistle: all(bit(2)),
       finish: all(bit(4)),
       clap: all(bit(8)),
       newCombo: all((o) => o.newCombo),
-      normalSet: sel.every((o) => o.sample.normalSet === sel[0].sample.normalSet) ? sel[0].sample.normalSet : (-1 as unknown as SampleSet),
-      additionSet: sel.every((o) => o.sample.additionSet === sel[0].sample.additionSet) ? sel[0].sample.additionSet : (-1 as unknown as SampleSet),
+      normalSet: common('normal'),
+      additionSet: common('addition'),
     };
   }
 

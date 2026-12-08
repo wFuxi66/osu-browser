@@ -88,6 +88,13 @@ export interface SbSprite {
   frameDelay: number;
   loopForever: boolean;
   commands: SbEntry[];
+  src?: SbSource;
+}
+
+/** The lines an element was read from (variables unexpanded) and what they parsed to, so it saves verbatim until edited. */
+export interface SbSource {
+  lines: string[];
+  parsed: string;
 }
 
 export interface SbSample {
@@ -97,6 +104,7 @@ export interface SbSample {
   layer: SbLayer;
   file: string;
   volume: number;
+  src?: SbSource;
 }
 
 export type SbElement = SbSprite | SbSample;
@@ -105,6 +113,8 @@ export interface ParsedStoryboard {
   elements: SbElement[];
   /** Top-level event lines that aren't storyboard elements (kept verbatim). */
   extra: string[];
+  /** The .osb's [Variables] lines, written back as they were. */
+  variables?: string[];
 }
 
 let nextSbId = 1;
@@ -180,7 +190,8 @@ export function parseStoryboardLines(lines: string[], variables?: Map<string, st
   let sprite: SbSprite | null = null;
   let group: SbLoop | SbTrigger | null = null;
   for (const raw0 of lines) {
-    const raw = substitute(raw0.endsWith('\r') ? raw0.slice(0, -1) : raw0, variables);
+    const line = raw0.endsWith('\r') ? raw0.slice(0, -1) : raw0;
+    const raw = substitute(line, variables);
     if (!raw.trim()) continue;
     if (raw.startsWith('//')) {
       if (!/^\/\/(Background and Video events|Break Periods|Storyboard Layer \d|Storyboard Sound Samples)/.test(raw)) extra.push(raw);
@@ -207,6 +218,7 @@ export function parseStoryboardLines(lines: string[], variables?: Map<string, st
           frameDelay: 0,
           loopForever: true,
           commands: [],
+          src: { lines: [line], parsed: '' },
         };
         elements.push(sprite);
       } else if ((kind === 'Animation' || kind === '6') && p.length >= 8) {
@@ -222,16 +234,18 @@ export function parseStoryboardLines(lines: string[], variables?: Map<string, st
           frameDelay: num(p[7]),
           loopForever: (p[8]?.trim() ?? 'LoopForever') !== 'LoopOnce' && p[8]?.trim() !== '1',
           commands: [],
+          src: { lines: [line], parsed: '' },
         };
         elements.push(sprite);
       } else if ((kind === 'Sample' || kind === '5') && p.length >= 4) {
-        elements.push({ kind: 'sample', id: newSbId(), time: num(p[1]), layer: parseLayer(p[2]), file: unquote(p[3]), volume: num(p[4], 100) });
+        elements.push({ kind: 'sample', id: newSbId(), time: num(p[1]), layer: parseLayer(p[2]), file: unquote(p[3]), volume: num(p[4], 100), src: { lines: [line], parsed: '' } });
       } else {
         extra.push(raw);
       }
       continue;
     }
     if (!sprite) continue;
+    sprite.src!.lines.push(line);
     const p = body.split(',');
     const type = p[0].trim();
     if (depth === 1 || !group) group = null;
@@ -247,12 +261,14 @@ export function parseStoryboardLines(lines: string[], variables?: Map<string, st
       else sprite.commands.push(...cmds);
     }
   }
+  for (const el of elements) el.src!.parsed = elementLines(el).join('\n');
   return { elements, extra };
 }
 
 /** Parse a whole .osb file: [Variables] are substituted into [Events]. */
 export function parseOsb(text: string): ParsedStoryboard {
   const variables = new Map<string, string>();
+  const variableLines: string[] = [];
   const events: string[] = [];
   let section = '';
   for (const line of text.split(/\r?\n/)) {
@@ -262,13 +278,14 @@ export function parseOsb(text: string): ParsedStoryboard {
       continue;
     }
     if (section === 'Variables') {
+      if (line.trim()) variableLines.push(line);
       const i = line.indexOf('=');
       if (line.trim().startsWith('$') && i > 0) variables.set(line.slice(0, i).trim(), line.slice(i + 1).trim());
     } else if (section === 'Events') {
       events.push(line);
     }
   }
-  return parseStoryboardLines(events, variables);
+  return { ...parseStoryboardLines(events, variables), variables: variableLines };
 }
 
 // ------------------------------------------------------------------ serialization
@@ -285,6 +302,11 @@ function commandLine(c: SbCommand, indent: string): string {
 }
 
 export function serializeElement(el: SbElement): string[] {
+  const out = elementLines(el);
+  return el.src && el.src.parsed === out.join('\n') ? el.src.lines : out;
+}
+
+function elementLines(el: SbElement): string[] {
   if (el.kind === 'sample') return [`Sample,${fmt(el.time)},${SB_LAYERS.indexOf(el.layer)},"${el.file}",${fmt(el.volume)}`];
   const out = [
     el.kind === 'sprite'
@@ -312,7 +334,8 @@ export function serializeStoryboardLines(sb: ParsedStoryboard): string[] {
 
 /** A complete .osb file. */
 export function serializeOsb(sb: ParsedStoryboard): string {
-  const out = ['[Events]', '//Background and Video events'];
+  const out = sb.variables?.length ? ['[Variables]', ...sb.variables, ''] : [];
+  out.push('[Events]', '//Background and Video events');
   for (const [i, layer] of SB_LAYERS.entries()) {
     out.push(`//Storyboard Layer ${i} (${layer})`);
     for (const el of sb.elements) if (el.kind !== 'sample' && el.layer === layer) out.push(...serializeElement(el));

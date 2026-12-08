@@ -19,7 +19,7 @@ import {
 import { editor } from '../store';
 import { storyboard, type SbRef, type SbSource } from './runtime';
 
-export type KeyframeType = Exclude<SbCommandType, 'P' | 'MX' | 'MY'>;
+export type KeyframeType = Exclude<SbCommandType, 'P'>;
 
 /** Design tab options for new keyframes: Tweening (ease from the previous keyframe) and Easing In/Out. */
 export const keyframeStyle = { tween: true, easing: 0 };
@@ -89,31 +89,97 @@ export function translateSprite(el: SbSprite, dx: number, dy: number) {
 }
 
 /**
- * Put a sprite at (x, y) at time t. Sprites moved only by loops/triggers or MX/MY can't take an M keyframe
- * without fighting those commands, so their whole path is shifted instead.
+ * Put a sprite at (x, y) at time t. A sprite moved by MX/MY keeps its separate axes (keyframed per axis); one
+ * moved only by loops/triggers can't take a keyframe without fighting them, so its whole path is shifted instead.
  */
 export function setPositionAt(el: SbSprite, t: number, x: number, y: number, current: { x: number; y: number }) {
   const isMove = (c: SbEntry) => c.type === 'M' || c.type === 'MX' || c.type === 'MY';
-  const topM = el.commands.some((c) => c.type === 'M');
-  const otherMoves = el.commands.some((c) => (c.type === 'L' || c.type === 'T' ? c.commands.some(isMove) : c.type === 'MX' || c.type === 'MY'));
-  if (otherMoves && !topM) translateSprite(el, Math.round(x - current.x), Math.round(y - current.y));
-  else setKeyframe(el, 'M', t, [x, y]);
+  const has = (type: SbCommandType) => el.commands.some((c) => c.type === type);
+  const groupMoves = el.commands.some((c) => (c.type === 'L' || c.type === 'T') && c.commands.some(isMove));
+  if (has('M') || (!groupMoves && !has('MX') && !has('MY'))) setKeyframe(el, 'M', t, [x, y]);
+  else if (groupMoves) translateSprite(el, Math.round(x - current.x), Math.round(y - current.y));
+  else {
+    // An axis without commands is static: its base value is the keyframe.
+    if (x !== current.x) {
+      if (has('MX')) setKeyframe(el, 'MX', t, [x]);
+      else el.x = x;
+    }
+    if (y !== current.y) {
+      if (has('MY')) setKeyframe(el, 'MY', t, [y]);
+      else el.y = y;
+    }
+  }
+}
+
+/** Commands a design timeline lane shows (and drags). */
+export const LANE_TYPES = {
+  move: ['M', 'MX', 'MY'],
+  scale: ['S', 'V'],
+  fade: ['F'],
+  rotate: ['R'],
+  colour: ['C'],
+  param: ['P'],
+} as const satisfies Record<string, readonly SbCommandType[]>;
+
+/** Top-level commands of these types that start or end at time `at` (a keyframe on the timeline). */
+function commandsAt(el: SbSprite, types: readonly SbCommandType[], at: number): SbCommand[] {
+  const near = (a: number) => Math.abs(a - at) <= 1;
+  return el.commands.filter((c): c is SbCommand => c.type !== 'L' && c.type !== 'T' && types.includes(c.type) && (near(c.start) || near(c.end)));
+}
+
+/**
+ * Move the keyframe at `from` to `to`: every command of these types that ends there is stretched and every one
+ * that starts there follows, clamped so none runs backwards. Returns where it landed.
+ */
+export function moveKeyframe(el: SbSprite, types: readonly SbCommandType[], from: number, to: number): number {
+  const near = (a: number) => Math.abs(a - from) <= 1;
+  const cmds = commandsAt(el, types, from);
+  let lo = -Infinity;
+  let hi = Infinity;
+  for (const c of cmds) {
+    if (near(c.end) && !near(c.start)) lo = Math.max(lo, c.start);
+    if (near(c.start) && !near(c.end)) hi = Math.min(hi, c.end);
+  }
+  to = Math.max(lo, Math.min(hi, to));
+  for (const c of cmds) {
+    if (near(c.start)) c.start = to;
+    if (near(c.end)) c.end = to;
+  }
+  return to;
 }
 
 type HistoryEntry = { source: 'osb'; before: string; after?: string } | { source: 'diff' };
 
 interface Drag {
-  ref: SbRef;
-  mode: 'move' | 'scale' | 'rotate' | 'fade';
+  /** The grabbed sprite first, then the rest of the selection. */
+  items: { ref: SbRef; snapshot: SbSprite }[];
+  /** 'time': a keyframe dragged along the timeline. */
+  mode: 'move' | 'scale' | 'rotate' | 'fade' | 'time';
   start: { x: number; y: number };
-  snapshot: SbSprite;
   t: number;
+  /** Timeline drags: the lane's command types. */
+  types?: readonly SbCommandType[];
+}
+
+const sameRef = (a: SbRef, b: SbRef) => a.source === b.source && a.index === b.index;
+
+/** Storyboard-space lines a dragged sprite's position snaps to: the screen's centre and edges (widescreen too). */
+const SNAP_X = [-107, 0, 320, 640, 747];
+const SNAP_Y = [0, 240, 480];
+
+function snapAxis(v: number, lines: number[], threshold: number): number {
+  const l = lines.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
+  return Math.abs(l - v) <= threshold ? l : v;
 }
 
 class DesignState {
   /** Storyboard new elements go to. */
   target: SbSource = 'osb';
-  selected: SbRef | null = null;
+  /** Selected elements; the last one is the primary (shown in the timeline and the sprite library). */
+  selection: SbRef[] = [];
+  get selected(): SbRef | null {
+    return this.selection[this.selection.length - 1] ?? null;
+  }
   /** Keyframe moves at the current time (stable's behaviour) instead of shifting the whole path. */
   autoKeyframe = true;
   showPlayfield = true;
@@ -135,8 +201,26 @@ class DesignState {
   }
 
   select(ref: SbRef | null) {
-    this.selected = ref;
+    this.selection = ref ? [ref] : [];
     editor.emit();
+  }
+
+  isSelected(ref: SbRef): boolean {
+    return this.selection.some((r) => sameRef(r, ref));
+  }
+
+  /** Ctrl/Shift-click: add a sprite to the selection or take it out. */
+  toggleSelect(ref: SbRef) {
+    this.selection = this.isSelected(ref) ? this.selection.filter((r) => !sameRef(r, ref)) : [...this.selection, ref];
+    editor.emit();
+  }
+
+  /** Run an edit on every selected element (one undo step per storyboard source). */
+  editAllSelected(fn: (el: SbElement) => void) {
+    for (const source of ['osb', 'diff'] as SbSource[]) {
+      const els = this.selection.filter((r) => r.source === source).map((r) => storyboard.get(r)!).filter(Boolean);
+      if (els.length) this.edit(source, () => els.forEach(fn));
+    }
   }
 
   /** Run an edit on one storyboard source as an undoable step and save it to the project. */
@@ -194,20 +278,18 @@ class DesignState {
   }
 
   private pruneSelection() {
-    if (this.selected && !storyboard.get(this.selected)) this.selected = null;
+    this.selection = this.selection.filter((r) => storyboard.get(r));
     editor.emit();
   }
 
   // ---------------------------------------------------------------- keyboard editing (Design tab)
 
-  private clipboard: SbSprite | null = null;
+  private clipboard: SbSprite[] = [];
 
-  /** W/A/S/D: nudge the selected sprite by one osu!pixel (keyframed at the current time). */
+  /** W/A/S/D: nudge the selected sprites by one osu!pixel (keyframed at the current time). */
   nudgeSelected(dx: number, dy: number) {
-    const el = this.selectedElement;
-    if (!el || el.kind === 'sample') return;
     const t = Math.round(music.time);
-    this.editSelected((x) => {
+    this.editAllSelected((x) => {
       if (x.kind === 'sample') return;
       const s = spriteStateAt(storyboard.compiledFor(x), t);
       if (this.autoKeyframe && s) setPositionAt(x, t, Math.round(s.x + dx), Math.round(s.y + dy), s);
@@ -215,28 +297,29 @@ class DesignState {
     });
   }
 
-  /** Ctrl+C / Ctrl+X: copy (or cut) the selected sprite. */
+  /** Ctrl+C / Ctrl+X: copy (or cut) the selected sprites. */
   copySelected(cut: boolean) {
-    const el = this.selectedElement;
-    if (!el || el.kind === 'sample') return;
-    this.clipboard = structuredClone(el);
+    const els = this.selection.map((r) => storyboard.get(r)).filter((el): el is SbSprite => !!el && el.kind !== 'sample');
+    if (!els.length) return;
+    this.clipboard = structuredClone(els);
     if (cut) this.deleteSelected();
   }
 
-  /** Ctrl+V: paste the copied sprite so its first command starts at the current time. */
+  /** Ctrl+V: paste the copied sprites so the earliest command starts at the current time. */
   paste() {
-    const src = this.clipboard;
-    if (!src) return;
-    const el: SbSprite = { ...structuredClone(src), id: newSbId() };
-    const first = Math.min(...el.commands.map((c) => c.start));
+    if (!this.clipboard.length) return;
+    const els: SbSprite[] = this.clipboard.map((src) => ({ ...structuredClone(src), id: newSbId() }));
+    const first = Math.min(...els.flatMap((el) => el.commands.map((c) => c.start)));
     const delta = Number.isFinite(first) ? Math.round(music.time) - first : 0;
-    for (const c of el.commands) {
+    for (const c of els.flatMap((el) => el.commands)) {
       c.start += delta;
       if (c.type !== 'L') c.end += delta;
     }
     const source = this.target;
-    this.edit(source, () => storyboard[source].elements.push(el));
-    this.select({ source, index: storyboard[source].elements.indexOf(el) });
+    const list = storyboard[source].elements;
+    this.edit(source, () => list.push(...els));
+    this.selection = els.map((el) => ({ source, index: list.indexOf(el) }));
+    editor.emit();
   }
 
   // ---------------------------------------------------------------- keyframe control (Design tab)
@@ -259,7 +342,15 @@ class DesignState {
       : type === 'F' ? [v('alpha', 0, 1)]
       : type === 'R' ? [v('rotation')]
       : [v('colour', 0, 255), v('colour', 1, 255), v('colour', 2, 255)];
-    this.editSelected((x) => x.kind !== 'sample' && setKeyframe(x, type, t, values));
+    this.editSelected((x) => {
+      if (x.kind === 'sample') return;
+      const has = (k: SbCommandType) => x.commands.some((c) => c.type === k);
+      // A sprite moved by MX/MY takes its move keyframes per axis.
+      if (type === 'M' && !has('M') && (has('MX') || has('MY'))) {
+        if (has('MX')) setKeyframe(x, 'MX', t, [values[0]]);
+        if (has('MY')) setKeyframe(x, 'MY', t, [values[1]]);
+      } else setKeyframe(x, type, t, values);
+    });
   }
 
   /** "−": remove the active transformation's keyframe at the current time, joining the commands around it. */
@@ -267,19 +358,21 @@ class DesignState {
     const el = this.selectedElement;
     if (!el || el.kind === 'sample') return;
     const t = Math.round(music.time);
-    const type = this.keyframeType;
+    const kt = this.keyframeType;
     this.editSelected((x) => {
       if (x.kind === 'sample') return;
-      const cmds = x.commands.filter((c): c is SbCommand => c.type === type);
-      const near = (a: number) => Math.abs(a - t) <= 2;
-      const ending = cmds.find((c) => near(c.end) && !near(c.start));
-      const starting = cmds.find((c) => near(c.start) && !near(c.end));
-      if (ending && starting) {
-        ending.end = starting.end;
-        ending.to = starting.to;
-        x.commands = x.commands.filter((c) => c !== starting);
-      } else {
-        x.commands = x.commands.filter((c) => !(c.type === type && (near((c as SbCommand).start) || near((c as SbCommand).end))));
+      for (const type of kt === 'M' ? (['M', 'MX', 'MY'] as const) : [kt]) {
+        const cmds = x.commands.filter((c): c is SbCommand => c.type === type);
+        const near = (a: number) => Math.abs(a - t) <= 2;
+        const ending = cmds.find((c) => near(c.end) && !near(c.start));
+        const starting = cmds.find((c) => near(c.start) && !near(c.end));
+        if (ending && starting) {
+          ending.end = starting.end;
+          ending.to = starting.to;
+          x.commands = x.commands.filter((c) => c !== starting);
+        } else {
+          x.commands = x.commands.filter((c) => !(c.type === type && (near((c as SbCommand).start) || near((c as SbCommand).end))));
+        }
       }
     });
   }
@@ -352,9 +445,10 @@ class DesignState {
   }
 
   deleteSelected() {
-    const ref = this.selected;
-    if (!ref) return;
-    this.edit(ref.source, () => storyboard[ref.source].elements.splice(ref.index, 1));
+    for (const source of ['osb', 'diff'] as SbSource[]) {
+      const doomed = new Set(this.selection.filter((r) => r.source === source).map((r) => storyboard.get(r)));
+      if (doomed.size) this.edit(source, () => (storyboard[source].elements = storyboard[source].elements.filter((el) => !doomed.has(el))));
+    }
     this.select(null);
   }
 
@@ -389,79 +483,112 @@ class DesignState {
     this.select({ source: other, index: storyboard[other].elements.length - 1 });
   }
 
-  // ---------------------------------------------------------------- dragging on the preview
+  // ---------------------------------------------------------------- dragging on the preview and the timeline
 
-  beginDrag(ref: SbRef, p: { x: number; y: number }, mode: Drag['mode']) {
-    const el = storyboard.get(ref);
-    if (!el || el.kind === 'sample') return;
-    this.drag = { ref, mode, start: p, snapshot: structuredClone(el), t: Math.round(music.time) };
+  /** Drag the selection (or just `ref` when it isn't selected) on the preview; `ref` is the grabbed sprite. */
+  beginDrag(ref: SbRef, p: { x: number; y: number }, mode: Drag['mode'], types?: readonly SbCommandType[]) {
+    const refs = [ref, ...(this.isSelected(ref) && mode !== 'time' ? this.selection.filter((r) => !sameRef(r, ref)) : [])];
+    const items = refs.flatMap((r) => {
+      const el = storyboard.get(r);
+      return el && el.kind !== 'sample' ? [{ ref: r, snapshot: structuredClone(el) }] : [];
+    });
+    if (items.length && sameRef(items[0].ref, ref)) this.drag = { items, mode, start: p, t: Math.round(music.time), types };
+  }
+
+  /** Timeline: grab the selected sprite's keyframe at `time` in a lane of these command types. */
+  beginKeyframeDrag(types: readonly SbCommandType[], time: number) {
+    const ref = this.selected;
+    if (ref) this.beginDrag(ref, { x: 0, y: 0 }, 'time', types);
+    if (this.drag) this.drag.t = time;
   }
 
   get dragging() {
     return this.drag !== null;
   }
 
-  dragTo(p: { x: number; y: number }) {
+  /** Every sprite of the drag back to its pre-drag state (dragging recomputes from there each move). */
+  private restoreDrag(d: Drag): SbSprite[] {
+    return d.items.flatMap(({ ref, snapshot }) => {
+      const el = storyboard.get(ref);
+      if (!el || el.kind === 'sample') return [];
+      Object.assign(el, { x: snapshot.x, y: snapshot.y, commands: structuredClone(snapshot.commands) });
+      storyboard.invalidate(el);
+      return [el];
+    });
+  }
+
+  /** Move a timeline keyframe to `time`. */
+  dragKeyframeTo(time: number) {
     const d = this.drag;
-    if (!d) return;
-    const el = storyboard.get(d.ref);
-    if (!el || el.kind === 'sample') return;
-    // Recompute from the snapshot so every move is applied to the original state.
-    el.x = d.snapshot.x;
-    el.y = d.snapshot.y;
-    el.commands = structuredClone(d.snapshot.commands);
-    storyboard.invalidate(el);
-    const state = spriteStateAt(storyboard.compiledFor(el), d.t);
-    const dx = Math.round(p.x - d.start.x);
-    const dy = Math.round(p.y - d.start.y);
-    if (d.mode === 'move') {
-      if (this.autoKeyframe && state) setPositionAt(el, d.t, Math.round(state.x + dx), Math.round(state.y + dy), state);
-      else translateSprite(el, dx, dy);
-    } else if (state) {
-      const sx = state.x;
-      const sy = state.y;
-      if (d.mode === 'scale') {
-        const base = Math.hypot(d.start.x - sx, d.start.y - sy) || 1;
-        const k = Math.hypot(p.x - sx, p.y - sy) / base;
-        const s = propValue(storyboard.compiledFor(el), 'scale', d.t, 0, 1);
-        setKeyframe(el, 'S', d.t, [Math.round(Math.max(0.001, s * k) * 1000) / 1000]);
-      } else if (d.mode === 'fade') {
-        // Drag up to fade in, down to fade out.
-        const a = propValue(storyboard.compiledFor(el), 'alpha', d.t, 0, 1);
-        setKeyframe(el, 'F', d.t, [Math.round(Math.max(0, Math.min(1, a - dy / 200)) * 1000) / 1000]);
-      } else {
-        const a0 = Math.atan2(d.start.y - sy, d.start.x - sx);
-        const a1 = Math.atan2(p.y - sy, p.x - sx);
-        setKeyframe(el, 'R', d.t, [Math.round((state.rotation + a1 - a0) * 1000) / 1000]);
-      }
-    }
+    if (!d || d.mode !== 'time') return;
+    const [el] = this.restoreDrag(d);
+    if (!el) return;
+    moveKeyframe(el, d.types!, d.t, Math.round(time));
     storyboard.invalidate(el);
     editor.emit();
   }
 
-  endDrag() {
+  /** `snap`: storyboard-space distance within which a moved sprite snaps to the screen's centre and edges. */
+  dragTo(p: { x: number; y: number }, snap = 0) {
+    const d = this.drag;
+    if (!d || d.mode === 'time') return;
+    const els = this.restoreDrag(d);
+    if (!els.length) return;
+    const states = els.map((el) => spriteStateAt(storyboard.compiledFor(el), d.t));
+    let dx = Math.round(p.x - d.start.x);
+    let dy = Math.round(p.y - d.start.y);
+    const lead = states[0];
+    if (d.mode === 'move' && snap > 0 && lead) {
+      dx = Math.round(snapAxis(lead.x + dx, SNAP_X, snap) - lead.x);
+      dy = Math.round(snapAxis(lead.y + dy, SNAP_Y, snap) - lead.y);
+    }
+    // Scale and rotation follow the grabbed sprite, measured around its own origin.
+    const k = lead ? Math.hypot(p.x - lead.x, p.y - lead.y) / (Math.hypot(d.start.x - lead.x, d.start.y - lead.y) || 1) : 1;
+    const turn = lead ? Math.atan2(p.y - lead.y, p.x - lead.x) - Math.atan2(d.start.y - lead.y, d.start.x - lead.x) : 0;
+    els.forEach((el, i) => {
+      const state = states[i];
+      const r3 = (v: number) => Math.round(v * 1000) / 1000;
+      if (d.mode === 'move') {
+        if (this.autoKeyframe && state) setPositionAt(el, d.t, Math.round(state.x + dx), Math.round(state.y + dy), state);
+        else translateSprite(el, dx, dy);
+      } else if (state && lead) {
+        const c = storyboard.compiledFor(el);
+        if (d.mode === 'scale') setKeyframe(el, 'S', d.t, [r3(Math.max(0.001, propValue(c, 'scale', d.t, 0, 1) * k))]);
+        // Drag up to fade in, down to fade out.
+        else if (d.mode === 'fade') setKeyframe(el, 'F', d.t, [r3(Math.max(0, Math.min(1, propValue(c, 'alpha', d.t, 0, 1) - dy / 200)))]);
+        else setKeyframe(el, 'R', d.t, [r3(state.rotation + turn)]);
+      }
+      storyboard.invalidate(el);
+    });
+    editor.emit();
+  }
+
+  /** Finish a drag as one undo step (per storyboard source). Returns false if nothing changed. */
+  endDrag(): boolean {
     const d = this.drag;
     this.drag = null;
-    if (!d) return;
-    const el = storyboard.get(d.ref);
-    if (!el || el.kind === 'sample') return;
-    const changed = JSON.stringify(el.commands) !== JSON.stringify(d.snapshot.commands) || el.x !== d.snapshot.x || el.y !== d.snapshot.y;
-    if (!changed) return;
-    // Record the undo step against the pre-drag state.
-    const after = structuredClone(el);
-    Object.assign(el, { x: d.snapshot.x, y: d.snapshot.y, commands: d.snapshot.commands });
-    this.edit(d.ref.source, () => Object.assign(el, { x: after.x, y: after.y, commands: after.commands }));
+    if (!d) return false;
+    const changed = d.items.flatMap(({ ref, snapshot }) => {
+      const el = storyboard.get(ref);
+      if (!el || el.kind === 'sample') return [];
+      if (JSON.stringify(el.commands) === JSON.stringify(snapshot.commands) && el.x === snapshot.x && el.y === snapshot.y) return [];
+      // Record the undo step against the pre-drag state.
+      const after = structuredClone(el);
+      Object.assign(el, { x: snapshot.x, y: snapshot.y, commands: snapshot.commands });
+      return [{ el, after, source: ref.source }];
+    });
+    for (const source of new Set(changed.map((c) => c.source))) {
+      this.edit(source, () => {
+        for (const c of changed) if (c.source === source) Object.assign(c.el, { x: c.after.x, y: c.after.y, commands: c.after.commands });
+      });
+    }
+    return changed.length > 0;
   }
 
   cancelDrag() {
     const d = this.drag;
     this.drag = null;
-    if (!d) return;
-    const el = storyboard.get(d.ref);
-    if (el && el.kind !== 'sample') {
-      Object.assign(el, { x: d.snapshot.x, y: d.snapshot.y, commands: d.snapshot.commands });
-      storyboard.invalidate(el);
-    }
+    if (d) this.restoreDrag(d);
     editor.emit();
   }
 }

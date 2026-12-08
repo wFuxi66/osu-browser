@@ -84,6 +84,21 @@ describe('storyboard parsing', () => {
     expect(serializeStoryboardLines(again)).toEqual(serializeStoryboardLines(sb));
   });
 
+  it('keeps [Variables] and unedited elements verbatim on save', () => {
+    const sb2 = parseOsb(OSB);
+    const out = serializeOsb(sb2);
+    expect(out).toContain('[Variables]\r\n$bg="sb/bg.png"');
+    expect(out).toContain('Sprite,Background,Centre,$bg,320,240');
+    // An edited element is written out expanded; the variable section stays.
+    (sb2.elements[0] as SbSprite).x = 1;
+    const edited = serializeOsb(sb2);
+    expect(edited).toContain('Sprite,Background,Centre,"sb/bg.png",1,240');
+    expect(edited).toContain('$bg="sb/bg.png"');
+    expect(parseOsb(edited).elements[0]).toMatchObject({ file: 'sb/bg.png', x: 1 });
+    // Chained commands stay chained when untouched.
+    expect(serializeStoryboardLines(parseStoryboardLines(['Sprite,Pass,Centre,"a.png",0,0', ' F,0,0,100,0,1,0.5']))).toEqual(['Sprite,Pass,Centre,"a.png",0,0', ' F,0,0,100,0,1,0.5']);
+  });
+
   it('fires hitsound triggers', () => {
     const { elements } = parseStoryboardLines(['Sprite,Pass,Centre,"a.png",0,0', ' T,HitSoundClap,0,10000', '  F,0,0,100,1,0']);
     const hit = { normalSet: 2, additionSet: 2, additions: 8, index: 0 };

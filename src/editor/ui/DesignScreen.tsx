@@ -23,10 +23,10 @@ import { onFrame, redrawNext } from '../playback';
 import { StdPlayfield } from '../playfield/stdPlayfield';
 import { layoutCode } from '../shortcuts';
 import { editor, formatTimestamp, useEditor } from '../store';
-import { design, keyframeStyle, setKeyframe, setPositionAt, type KeyframeType } from '../storyboard/design';
+import { design, keyframeStyle, LANE_TYPES, setKeyframe, setPositionAt, type KeyframeType } from '../storyboard/design';
 import { fitFrame, SB_H, SB_W, SB_WIDE_MARGIN, storyboard, type SbFrame, type SbRef, type SbSource } from '../storyboard/runtime';
 import { drawBackground } from './Playfield';
-import { canvasDpr } from '../../ui/touch';
+import { canvasDpr, touchMods } from '../../ui/touch';
 
 const IMAGE_RE = /\.(png|jpe?g|gif|bmp|webp)$/i;
 const SOUND_RE = /\.(wav|ogg|mp3)$/i;
@@ -155,7 +155,7 @@ function LayerList() {
   return (
     <div className="dz-layers">
       {SB_LAYERS.map((l) => (
-        <button key={l} className={el?.layer === l ? 'on' : ''} disabled={!el} onClick={() => design.editSelected((x) => (x.layer = l))}>{l}</button>
+        <button key={l} className={el?.layer === l ? 'on' : ''} disabled={!el} onClick={() => design.editAllSelected((x) => (x.layer = l))}>{l}</button>
       ))}
     </div>
   );
@@ -205,11 +205,13 @@ function sbLoad(t: number): number {
 
 // ------------------------------------------------------------------ top timeline: the selected sprite's keyframes
 
-const LANES: { label: string; props: Prop[]; colour: string }[] = [
-  { label: 'Movement', props: ['x', 'y'], colour: '#66b8ff' },
-  { label: 'Scale', props: ['scale', 'vscale'], colour: '#7ad97a' },
-  { label: 'Fade', props: ['alpha'], colour: '#d0d0d0' },
-  { label: 'Rotation', props: ['rotation'], colour: '#ffcc55' },
+const LANES: { label: string; props: Prop[]; types: readonly SbCommandType[]; colour: string }[] = [
+  { label: 'Movement', props: ['x', 'y'], types: LANE_TYPES.move, colour: '#66b8ff' },
+  { label: 'Scale', props: ['scale', 'vscale'], types: LANE_TYPES.scale, colour: '#7ad97a' },
+  { label: 'Fade', props: ['alpha'], types: LANE_TYPES.fade, colour: '#d0d0d0' },
+  { label: 'Rotation', props: ['rotation'], types: LANE_TYPES.rotate, colour: '#ffcc55' },
+  { label: 'Colour', props: ['colour'], types: LANE_TYPES.colour, colour: '#ff8fc8' },
+  { label: 'Parameter', props: ['flipH', 'flipV', 'additive'], types: LANE_TYPES.param, colour: '#b99cff' },
 ];
 
 export function DesignTimeline() {
@@ -285,16 +287,55 @@ export function DesignTimeline() {
       ctx.fillStyle = '#fff';
       ctx.fillRect(w / 2 - 1, 0, 2, h);
     });
+    const timeAt = (e: PointerEvent) => music.time + (e.clientX - canvas.getBoundingClientRect().left - w / 2) / ppm();
+    /** The selected sprite's keyframe (a top-level command's start or end) under the pointer. */
+    const keyframeAt = (e: PointerEvent): { types: readonly SbCommandType[]; time: number } | null => {
+      const el = design.selectedElement;
+      const ln = LANES[Math.floor(((e.clientY - canvas.getBoundingClientRect().top) / (h - 4)) * LANES.length)];
+      if (!el || el.kind === 'sample' || !ln) return null;
+      const at = timeAt(e);
+      const reach = (e.pointerType === 'touch' ? 14 : 7) / ppm();
+      let best: number | null = null;
+      for (const c of el.commands) {
+        if (c.type === 'L' || c.type === 'T' || !ln.types.includes(c.type)) continue;
+        for (const k of [c.start, c.end]) if (Math.abs(k - at) <= reach && (best === null || Math.abs(k - at) < Math.abs(best - at))) best = k;
+      }
+      return best === null ? null : { types: ln.types, time: best };
+    };
+    let grabbed: number | null = null;
     const down = (e: PointerEvent) => {
-      if (!editor.hasProject) return;
-      const r = canvas.getBoundingClientRect();
-      music.seek(Math.max(0, music.time + (e.clientX - r.left - w / 2) / ppm()));
+      if (!editor.hasProject || e.button !== 0) return;
+      const kf = keyframeAt(e);
+      if (!kf) {
+        music.seek(Math.max(0, timeAt(e)));
+        return;
+      }
+      canvas.setPointerCapture(e.pointerId);
+      design.beginKeyframeDrag(kf.types, kf.time);
+      grabbed = kf.time;
+    };
+    const move = (e: PointerEvent) => {
+      if (!design.dragging) return;
+      const raw = timeAt(e);
+      // Snapped to the beat divisor like hit objects on the timeline; Shift drags freely.
+      design.dragKeyframeTo(e.shiftKey || touchMods.get().shift ? raw : editor.snap(raw));
+    };
+    // A keyframe clicked without dragging is seeked to.
+    const up = () => {
+      if (!design.endDrag() && grabbed !== null) music.seek(grabbed);
+      grabbed = null;
     };
     canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
     return () => {
       off();
       ro.disconnect();
       canvas.removeEventListener('pointerdown', down);
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('pointerup', up);
+      canvas.removeEventListener('pointercancel', up);
     };
   }, []);
   return <canvas ref={ref} className="timeline-canvas" data-wheel="timeline" />;
@@ -388,25 +429,33 @@ function SbPreview() {
       if (design.showHitObjects && editor.bm.general.mode === 0) {
         objects.draw(ctx, { scale: frame.scale, ox: X(64), oy: Y(56) }, t);
       }
-      if (hover && (!design.selected || hover.index !== design.selected.index || hover.source !== design.selected.source)) outline(hover, t, 'rgba(255,255,255,0.5)', false);
-      outline(design.selected, t, '#ff66aa', true);
+      if (hover && !design.isSelected(hover)) outline(hover, t, 'rgba(255,255,255,0.5)', false);
+      for (const ref of design.selection) outline(ref, t, '#ff66aa', ref === design.selected);
     });
 
+    /** Ctrl/Shift-click on a selected sprite that then isn't dragged takes it out of the selection. */
+    let toggleOnUp: SbRef | null = null;
     const down = (e: PointerEvent) => {
       if (!editor.hasProject || e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
       const p = toSb(e);
       const t = music.time;
-      const hit = storyboard.hitTest(p, t);
-      // Keep dragging the selected sprite even when something else is drawn on top of it.
-      const sel = design.selected;
-      const ref = sel && isUnder(sel, p, t) ? sel : hit;
+      const tm = touchMods.get();
+      const ctrl = e.ctrlKey || e.metaKey || tm.ctrl;
+      const shift = e.shiftKey || tm.shift;
+      // Keep dragging the selected sprites even when something else is drawn on top of them.
+      const ref = design.selection.find((r) => isUnder(r, p, t)) ?? storyboard.hitTest(p, t);
       if (!ref) {
-        design.select(null);
+        if (!ctrl && !shift) design.select(null);
         return;
       }
-      if (!sel || sel.index !== ref.index || sel.source !== ref.source) design.select(ref);
-      if (design.transform === 'colour' && !e.shiftKey && !e.ctrlKey) {
+      if ((ctrl || shift) && design.selection.length && !design.isSelected(ref)) {
+        design.toggleSelect(ref);
+        return;
+      }
+      toggleOnUp = (ctrl || shift) && design.isSelected(ref) ? ref : null;
+      if (!design.isSelected(ref)) design.select(ref);
+      if (design.transform === 'colour' && !shift && !ctrl) {
         const el = storyboard.get(ref);
         if (el && el.kind !== 'sample' && colourRef.current) {
           const s = spriteStateAt(storyboard.compiledFor(el), t);
@@ -416,7 +465,7 @@ function SbPreview() {
         }
         return;
       }
-      const mode = e.shiftKey ? 'scale' : e.ctrlKey || e.altKey ? 'rotate' : design.transform === 'colour' ? 'move' : design.transform;
+      const mode = shift ? 'scale' : ctrl || e.altKey ? 'rotate' : design.transform === 'colour' ? 'move' : design.transform;
       design.beginDrag(ref, p, mode);
     };
     const move = (e: PointerEvent) => {
@@ -424,11 +473,15 @@ function SbPreview() {
       cursor.x = p.x;
       cursor.y = p.y;
       cursor.inside = true;
-      if (design.dragging) design.dragTo(p);
+      // A moved sprite snaps to the screen's centre and edges within a few pixels; Alt moves freely.
+      if (design.dragging) design.dragTo(p, e.altKey ? 0 : 6 / frame.scale);
       else hover = storyboard.hitTest(p, music.time);
     };
     const leave = () => (cursor.inside = false);
-    const up = () => design.endDrag();
+    const up = () => {
+      if (!design.endDrag() && toggleOnUp) design.toggleSelect(toggleOnUp);
+      toggleOnUp = null;
+    };
     const over = (e: DragEvent) => {
       if (e.dataTransfer?.types.includes('text/x-sb-file')) e.preventDefault();
     };
@@ -470,7 +523,7 @@ function SbPreview() {
         onChange={(e) => {
           const v = e.target.value;
           const rgb = [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
-          design.editSelected((x) => x.kind !== 'sample' && setKeyframe(x, 'C', Math.round(music.time), rgb));
+          design.editAllSelected((x) => x.kind !== 'sample' && setKeyframe(x, 'C', Math.round(music.time), rgb));
         }}
       />
     </>
@@ -594,7 +647,6 @@ function ElementList() {
       if (rows.length < 300) rows.push({ ref: { source, index }, el });
     });
   }
-  const sel = design.selected;
   return (
     <section>
       <h3>Elements <span className="muted small">({total})</span></h3>
@@ -608,17 +660,17 @@ function ElementList() {
       </div>
       <ul className="sb-elements">
         {rows.map(({ ref, el }) => {
-          const active = sel?.source === ref.source && sel.index === ref.index;
+          const active = design.isSelected(ref);
           return (
             <li
               key={`${ref.source}${ref.index}`}
               className={active ? 'active' : ''}
-              onClick={() => design.select(ref)}
+              onClick={(e) => (e.ctrlKey || e.metaKey || e.shiftKey || touchMods.get().ctrl || touchMods.get().shift ? design.toggleSelect(ref) : design.select(ref))}
               onDoubleClick={() => {
                 const start = el.kind === 'sample' ? el.time : storyboard.compiledFor(el).start;
                 if (Number.isFinite(start)) music.seek(start);
               }}
-              title="Double-click to jump to its start"
+              title="Double-click to jump to its start. Ctrl/Shift-click to select several."
             >
               <span className={`sb-src ${ref.source}`}>{ref.source === 'osb' ? 'osb' : 'diff'}</span>
               <span className="sb-layer">{el.layer.slice(0, 2)}</span>

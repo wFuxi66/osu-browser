@@ -131,7 +131,7 @@ kbd { background: #2a2a38; border: 1px solid var(--border); border-radius: 3px; 
 .vc-meter.hover .vc-arc { stroke: #c8eeff; }
 
 /* ---------------------------------------------------------------- touch screens */
-.playfield-canvas, .timeline-canvas, .progress-canvas, .ss-carousel { touch-action: none; }
+.playfield-canvas, .timeline-canvas, .progress-canvas, .ss-carousel, .ed-divisor-track, .dz-canvas, .win-titlebar { touch-action: none; }
 /* No double-tap-to-zoom wait on taps (iOS otherwise holds every click ~300 ms). */
 [data-touch] button, [data-touch] select, [data-touch] input, [data-touch] a { touch-action: manipulation; }
 [data-touch] body { -webkit-tap-highlight-color: transparent; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }

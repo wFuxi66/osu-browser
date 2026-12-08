@@ -28,7 +28,7 @@
 .ed-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; --u: calc((100dvh - 22px) / 768); --tabs-h: calc(var(--u) * 30); --top-h: calc(var(--u) * 102); --bottom-h: calc(var(--u) * 33); }
 /* Touch: stable's bars shrink to a few pixels on a phone, so they get finger-sized minimums; what sits under them moves
    with --top-h / --bottom-h, and the playfield shrinks to fit between them (StdMode.layout). */
-[data-touch] .ed-stage { --tabs-h: max(calc(var(--u) * 30), 28px); --top-h: max(calc(var(--u) * 102), calc(var(--tabs-h) + 52px)); --bottom-h: max(calc(var(--u) * 33), 40px); }
+[data-touch] .ed-stage { --tabs-h: max(calc(var(--u) * 30), 28px); --top-h: max(calc(var(--u) * 102), calc(var(--tabs-h) + 52px)); --bottom-h: calc(max(calc(var(--u) * 33), 40px) + var(--sa-b, 0px)); }
 /* Switching screens: what belongs to the new one fades in over the bars, which stay put. */
 .ed-stage > :where(:not(.ed-top, .ed-bottom)), .ed-top-right > * { animation: op-fade 0.16s ease-out; }
 .ed-stage > .playfield-canvas, .ed-stage-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -225,13 +225,22 @@
 [data-touch] .ed-rate button { min-height: 30px; font-size: 12px; padding-bottom: 4px; }
 /* Touch: the song progress bar also takes a finger landing just above it (SongProgress listens on .ed-progress). */
 [data-touch] .ed-progress::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 10px; }
+/* Touch: keep the bars and columns clear of the notch and the home bar. The stage's padding moves none of its
+   (absolute) children; Playfield reads it to keep the playfield clear of the insets as well. */
+[data-touch] .ed-stage { --sa-l: env(safe-area-inset-left, 0px); --sa-r: env(safe-area-inset-right, 0px); --sa-b: env(safe-area-inset-bottom, 0px); padding: 0 var(--sa-r) var(--sa-b) var(--sa-l); }
+[data-touch] .ed-top { padding: 0 var(--sa-r) 0 var(--sa-l); }
+[data-touch] .ed-bottom { padding: 0 var(--sa-r) var(--sa-b) var(--sa-l); }
+[data-touch] .ed-left, [data-touch] .dz-left { left: var(--sa-l); }
+[data-touch] .ed-right { right: var(--sa-r); }
+[data-touch] .ed-thumb-left { left: calc(var(--u) * 84 + 10px + var(--sa-l)); }
+[data-touch] .ed-ctx { right: calc(var(--u) * 76 + 10px + var(--sa-r)); }
 
 /* ------------------------------------------------------------------ phone layout
    A phone held sideways is wide but short, and stable's stacked bars would leave the playfield a strip. The menu
    strip and the tabs fold into the ☰ corner button, the bottom bar keeps only time, progress, play, test and speed,
    and the tools, the hitsound toggles and the touch controls stand in columns at the sides. The playfield takes all
    the room between them: Playfield reads --side-l / --side-r, so keep them equal to the columns' widths. */
-[data-phone] .ed-stage { --u: calc(100dvh / 768); --tabs-h: 0px; --top-h: 58px; --bottom-h: 34px; --side-l: 130px; --side-r: 216px; }
+[data-phone] .ed-stage { --u: calc(100dvh / 768); --tabs-h: 0px; --top-h: 58px; --bottom-h: calc(34px + var(--sa-b, 0px)); --side-l: 130px; --side-r: 216px; }
 [data-phone] .ed-top { z-index: 7; grid-template-columns: 48px minmax(0, 1fr) 200px; grid-template-rows: 0 minmax(0, 1fr); }
 [data-phone] .ed-divisor-label { left: 8px; top: 6px; font-size: 11px; }
 [data-phone] .ed-divisor-value { right: 62px; top: 5px; font-size: 12px; }
@@ -266,7 +275,7 @@
 [data-phone] .ed-tools { flex: 1; min-height: 0; margin-top: 6px; gap: 4px; }
 [data-phone] .ed-tool { flex: 1 1 0; width: 60px; height: auto; min-height: 34px; max-height: 64px; padding: 0; gap: 2px; font-size: 11px; border-radius: 0 8px 8px 0; }
 [data-phone] .ed-tool .ico { width: 24px; height: 24px; }
-[data-phone] .ed-thumb-left { left: 66px; top: calc(var(--top-h) + 4px); bottom: calc(var(--bottom-h) + 4px); width: 58px; gap: 6px; }
+[data-phone] .ed-thumb-left { left: calc(66px + var(--sa-l)); top: calc(var(--top-h) + 4px); bottom: calc(var(--bottom-h) + 4px); width: 58px; gap: 6px; }
 [data-phone] .ed-thumb-advance { height: 40px; }
 [data-phone] .ed-thumb-play { width: 52px; height: 52px; align-self: center; }
 
@@ -274,10 +283,10 @@
 [data-phone] .ed-right { top: calc(var(--top-h) + 4px); bottom: calc(var(--bottom-h) + 4px); width: 58px; gap: 3px; }
 [data-phone] .ed-toggle { flex: 1 1 0; height: auto; min-height: 30px; max-height: 60px; gap: 2px; font-size: 10px; border-radius: 8px 0 0 8px; }
 [data-phone] .ed-toggle .ico, [data-phone] .ed-toggle.one .ico { width: 20px; height: 20px; }
-[data-phone] .ed-ctx { right: 64px; bottom: calc(var(--bottom-h) + 4px); }
+[data-phone] .ed-ctx { right: calc(64px + var(--sa-r)); bottom: calc(var(--bottom-h) + 4px); }
 [data-phone] .ed-ctx-bar, [data-phone] .ed-ctx-bar.two { display: grid; grid-template-columns: repeat(2, 70px); gap: 5px; }
 [data-phone] .ed-ctx button { min-width: 0; height: 40px; padding: 0 4px; font-size: 12px; }
-[data-phone] .ed-stage > .ed-position { top: calc(var(--top-h) + 6px); right: 70px; z-index: 4; font-size: 11px; text-align: right; text-shadow: 0 1px 2px #000; }
+[data-phone] .ed-stage > .ed-position { top: calc(var(--top-h) + 6px); right: calc(70px + var(--sa-r)); z-index: 4; font-size: 11px; text-align: right; text-shadow: 0 1px 2px #000; }
 
 [data-phone] .ed-time { width: auto; padding: 0 10px 0 8px; gap: 6px; }
 [data-phone] .ed-time-value { font-size: 13px; }

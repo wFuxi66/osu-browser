@@ -116,9 +116,14 @@ export function Playfield() {
       const r = canvas.getBoundingClientRect();
       const top = canvas.parentElement?.querySelector('.ed-top')?.getBoundingClientRect();
       const bottom = canvas.parentElement?.querySelector('.ed-bottom')?.getBoundingClientRect();
-      // Phone layout: the side columns are wide, and the stylesheet says how much of each side they take.
-      const side = (name: string) => parseFloat(getComputedStyle(canvas).getPropertyValue(name)) || 0;
-      bars = { top: top ? top.bottom - r.top : 0, bottom: bottom ? r.bottom - bottom.top : 0, left: side('--side-l'), right: side('--side-r') };
+      // Phone layout: the side columns are wide, and the stylesheet says how much of each side they take, past the
+      // notch (the stage's padding is the safe-area inset).
+      const stage = getComputedStyle(canvas.parentElement ?? canvas);
+      const side = (name: string, inset: string) => {
+        const px = parseFloat(getComputedStyle(canvas).getPropertyValue(name)) || 0;
+        return px && px + (parseFloat(stage.getPropertyValue(inset)) || 0);
+      };
+      bars = { top: top ? top.bottom - r.top : 0, bottom: bottom ? r.bottom - bottom.top : 0, left: side('--side-l', 'padding-left'), right: side('--side-r', 'padding-right') };
       redrawNext();
       mode?.layout(w, h, bars);
     });

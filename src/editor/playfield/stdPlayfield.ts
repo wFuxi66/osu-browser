@@ -4,7 +4,7 @@ import { autoCurveType, dist, getSliderPath, sliderPositionAtSpan } from '../../
 import { comboColourIndex, sliderTickProgresses, stackedPosition } from '../../osu/processing';
 import { beatLengthAt, pixelsPerBeat, sliderSpanDuration } from '../../osu/timing';
 import { comboColours, sliderColours } from '../../skin/skin';
-import { defaultSample, newObjectId, type HitObject, type Rgb, type Slider, type Vec2 } from '../../osu/types';
+import { newObjectId, type HitObject, type Rgb, type Slider, type Vec2 } from '../../osu/types';
 import {
   drawApproachCircle,
   drawFollowPoints,
@@ -259,8 +259,7 @@ export class StdPlayfield {
       pts = path.pathBetween(0, snake);
       snaked = snake >= 1;
     }
-    const bodyAlpha = t > info.endTime ? alpha : alpha;
-    drawSliderBody(ctx, pts.map(toS), r, track, border, bodyAlpha * 0.9, selected, path);
+    drawSliderBody(ctx, pts.map(toS), r, track, border, alpha * 0.9, selected, path);
 
     // Ticks
     const span = sliderSpanDuration(bm, o);
@@ -405,7 +404,7 @@ export class StdPlayfield {
     ctx.restore();
   }
 
-  /** Like holding Alt in stable: each shown object's distance from the previous one, as a distance spacing multiplier. */
+  /** The placement tools' preview under the cursor, with distance snap's circle, and the slider or spinner being placed. */
   private drawPlacement(ctx: CanvasRenderingContext2D, v: View, t: number, r: number) {
     const tool = editor.tool;
     const placing = editor.placing?.kind === 'slider' ? editor.placing : null;
@@ -859,18 +858,6 @@ export class StdPlayfield {
     return Math.round(editor.snap(music.time));
   }
 
-  private placementSound() {
-    const pl = editor.placement;
-    return (pl.whistle ? 2 : 0) | (pl.finish ? 4 : 0) | (pl.clap ? 8 : 0);
-  }
-
-  private placementSample() {
-    const s = defaultSample();
-    s.normalSet = editor.placement.normalSet;
-    s.additionSet = editor.placement.additionSet;
-    return s;
-  }
-
   private placeCircle(p: Vec2) {
     const time = this.placementTime();
     const pos = clampToPlayfield(this.snapHead(p, time));
@@ -882,8 +869,7 @@ export class StdPlayfield {
       time,
       newCombo: editor.placement.newCombo,
       comboSkip: 0,
-      hitSound: this.placementSound(),
-      sample: this.placementSample(),
+      ...editor.placementSound(),
     };
     editor.addObject(o);
     editor.advanceAfterPlace(o);
@@ -943,8 +929,7 @@ export class StdPlayfield {
       vertices: placing.vertices,
       slides: placing.slides,
       newCombo: editor.placement.newCombo,
-      hitSound: this.placementSound(),
-      sample: this.placementSample(),
+      ...editor.placementSound(),
     });
     if (!s) {
       editor.emit();

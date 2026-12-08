@@ -143,6 +143,7 @@ export function serializeBeatmap(bm: Beatmap): string {
 
   const ev = bm.events;
   const sb = groupStoryboard(ev.storyboardLines);
+  if (bm.variables?.length) out.push('[Variables]', ...bm.variables, '');
   out.push('[Events]');
   out.push('//Background and Video events');
   if (ev.background) out.push(`0,0,"${ev.background.filename}",${ev.background.x},${ev.background.y}`);

@@ -170,6 +170,8 @@ export function parseBeatmap(text: string): Beatmap {
       const key = line.slice(0, idx).trim();
       const value = line.slice(idx + 1).trim();
       applyKeyValue(bm, section, key, value);
+    } else if (section === 'Variables') {
+      (bm.variables ??= []).push(line);
     } else if (section === 'Events') {
       parseEventLine(bm, rawLine);
     } else if (section === 'TimingPoints') {

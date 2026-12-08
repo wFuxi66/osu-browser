@@ -113,6 +113,9 @@ describe('parser/serializer', () => {
     expect(text).toContain('LetterboxInBreaks: 0\r\nStoryFireInFront: 0\r\n');
     expect(serializeBeatmap(parseOsu(SAMPLE.replace('StoryFireInFront: 0\n', '')))).not.toContain('StoryFireInFront');
     expect(serializeBeatmap(parseOsu(SAMPLE.replace('StoryFireInFront: 0\n', 'StoryFireInFront: 0\nAlwaysShowPlayfield: 1\n')))).toContain('AlwaysShowPlayfield: 1');
+    // A difficulty's own [Variables] stay, since its storyboard lines keep their $names.
+    const withVars = serializeBeatmap(parseOsu(SAMPLE.replace('[Events]', '[Variables]\n$x=320,240\n\n[Events]')));
+    expect(withVars).toContain('[Variables]\r\n$x=320,240\r\n\r\n[Events]');
     // Serializing twice is stable.
     expect(serializeBeatmap(again)).toBe(text);
   });

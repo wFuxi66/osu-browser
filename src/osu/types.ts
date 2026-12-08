@@ -174,6 +174,8 @@ export interface Beatmap {
   timingPoints: TimingPoint[];
   colours: BeatmapColours;
   hitObjects: HitObject[];
+  /** A difficulty's own [Variables] lines (its storyboard lines keep their $names), written back as they were. */
+  variables?: string[];
 }
 
 export const DEFAULT_COMBO_COLOURS: Rgb[] = [

@@ -27,10 +27,11 @@ import { clampToPlayfield, distanceSnapActive, distanceSnapCentre, gridSnapActiv
 import { boxHandles, rotateTransform, scaleTransform, selectionBox, type Box, type Handle } from './transformHandles';
 
 type Drag =
-  | { kind: 'move'; start: Vec2; anchor: HitObject; anchorStart: Vec2; originals: Map<number, HitObject>; moved: boolean }
+  /** `pick`: the slider edge a click (no drag) targets for hitsounding. */
+  | { kind: 'move'; start: Vec2; anchor: HitObject; anchorStart: Vec2; originals: Map<number, HitObject>; moved: boolean; pick?: { id: number; edge: number } }
   | { kind: 'box'; start: Vec2; end: Vec2; additive: boolean }
-  | { kind: 'point'; slider: Slider; index: number; moved: boolean }
-  /** A selection box handle; pivot is where rotation turns around, objs the selection and originals their copies. */
+  | { kind: 'point'; slider: Slider; index: number; moved: boolean; pick?: { id: number; edge: number } }
+  /** A selection box handle; `pivot` is where rotation turns around, `objs` the selection and `originals` their copies. */
   | { kind: 'transform'; handle: Handle; start: Vec2; box: Box; pivot: Vec2; objs: HitObject[]; originals: Map<number, HitObject>; moved: boolean }
   /** A desktop placement drag: the slider or spinner is in `editor.placing`, `from` is where the pointer went down. */
   | { kind: 'place'; from: Vec2; moved: boolean };
@@ -300,9 +301,22 @@ export class StdPlayfield {
       drawHitCircle(ctx, head.x, head.y, r * s, colour, headAlpha, String(info.comboNumber), false, true);
     }
     if (selected) {
-      drawSelectionRing(ctx, head.x, head.y, r);
       const e = toS(path.positionAt(1));
-      drawSelectionRing(ctx, e.x, e.y, r * 0.9);
+      // While one edge is targeted for hitsounding, only its end is ringed, in the timeline's edge colour.
+      const edge = editor.selectedEdge?.id === o.id ? editor.selectedEdge.edge : null;
+      if (edge === null) {
+        drawSelectionRing(ctx, head.x, head.y, r);
+        drawSelectionRing(ctx, e.x, e.y, r * 0.9);
+      } else {
+        const q = edge % 2 === 0 ? head : e;
+        ctx.save();
+        ctx.strokeStyle = '#3de8ff';
+        ctx.lineWidth = Math.max(2, r * 0.12);
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, r * 1.05, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // Slider ball while active
@@ -526,6 +540,25 @@ export class StdPlayfield {
     return best;
   }
 
+  /**
+   * The edge of `s` under `p` (0 the head, then each repeat, `slides` the tail), if any. Once it repeats, each end
+   * holds several edges: the one nearest the playhead in time.
+   */
+  private edgeUnder(s: Slider, p: Vec2, t: number): { id: number; edge: number } | undefined {
+    const proc = editor.processed;
+    const sh = (proc.info.get(s.id)?.stackHeight ?? 0) * proc.stackOffset;
+    const tail = getSliderPath(s).positionAt(1);
+    const onHead = dist(p, { x: s.x + sh, y: s.y + sh }) <= proc.radius;
+    const onTail = dist(p, { x: tail.x + sh, y: tail.y + sh }) <= proc.radius;
+    const span = sliderSpanDuration(editor.bm, s);
+    let best: number | null = null;
+    for (let i = 0; i <= s.slides; i++) {
+      if (!(i % 2 === 0 ? onHead : onTail)) continue;
+      if (best === null || Math.abs(s.time + i * span - t) < Math.abs(s.time + best * span - t)) best = i;
+    }
+    return best === null ? undefined : { id: s.id, edge: best };
+  }
+
   private hitControlPoint(p: Vec2, v: View, s: Slider): number {
     const verts = [{ x: s.x, y: s.y }, ...s.points];
     // A fingertip needs a bigger target than the cursor.
@@ -602,10 +635,12 @@ export class StdPlayfield {
           this.toggleRedAnchor(sel, idx);
           return;
         }
+        // A click (no drag) on a point at one of its ends picks that edge, as off the point.
+        const pick = this.edgeUnder(sel, p, t);
         if (!editor.locked) {
           editor.beginChange();
-          this.drag = { kind: 'point', slider: sel, index: idx, moved: false };
-        }
+          this.drag = { kind: 'point', slider: sel, index: idx, moved: false, pick };
+        } else if (pick) pickEdge(pick);
         return;
       }
       if (this.mods.ctrl && this.insertControlPoint(sel, p)) return;
@@ -638,14 +673,20 @@ export class StdPlayfield {
         editor.toggleSelect(hit.id);
         return;
       }
+      // Like the timeline, clicking the head, a repeat or the tail of the one selected slider targets that edge for
+      // hitsounding. It is picked on release, so dragging from it still just moves the slider.
+      const pick = hit.kind === 'slider' && editor.selection.size === 1 && editor.selection.has(hit.id) ? this.edgeUnder(hit, p, t) : undefined;
       if (!editor.selection.has(hit.id)) editor.select([hit.id]);
-      if (editor.locked) return;
+      if (editor.locked) {
+        if (pick) pickEdge(pick);
+        return;
+      }
       const originals = new Map<number, HitObject>();
       for (const o of editor.selectedObjects) originals.set(o.id, structuredClone(o));
       // Moving objects around changes neither their times nor their shapes, so the frame keeps the snapshot it has:
       // stack heights and slider tails are a frame stale, which no one can see, instead of reprocessing the map.
       editor.beginChange('freeze');
-      this.drag = { kind: 'move', start: p, anchor: hit, anchorStart: { x: hit.x, y: hit.y }, originals, moved: false };
+      this.drag = { kind: 'move', start: p, anchor: hit, anchorStart: { x: hit.x, y: hit.y }, originals, moved: false, pick };
     } else {
       this.drag = { kind: 'box', start: p, end: p, additive: this.mods.ctrl || this.mods.shift };
       if (!this.drag.additive) editor.clearSelection();
@@ -734,7 +775,12 @@ export class StdPlayfield {
       if (d.moved) editor.endChange();
       else editor.cancelChange();
     }
-    if (d.kind === 'point' && !d.moved && touchedRecently()) this.openNodeMenu(d.slider, d.index);
+    if (d.kind === 'move' && !d.moved && d.pick) pickEdge(d.pick);
+    if (d.kind === 'point' && !d.moved) {
+      // Touch keeps its node menu, except on the head, where the menu has nothing to offer.
+      if (d.pick && (d.index === 0 || !touchedRecently())) pickEdge(d.pick);
+      else if (touchedRecently()) this.openNodeMenu(d.slider, d.index);
+    }
   }
 
   doubleClick(p: Vec2) {
@@ -1010,6 +1056,11 @@ export class StdPlayfield {
       s.length = getSliderPath({ ...s, length: 0 }).rawLength;
     });
   }
+}
+
+function pickEdge(pick: { id: number; edge: number }) {
+  editor.selectedEdge = pick;
+  editor.emit();
 }
 
 /** Distance snap's dashed circle: where an object at that time snaps to around the previous one. */

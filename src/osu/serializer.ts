@@ -1,4 +1,4 @@
-import { SAMPLE_SET_NAMES, type Beatmap, type HitObject, type HitSample, type Rgb } from './types';
+import { SAMPLE_SET_NAMES, type Beatmap, type HitObject, type HitSample, type Rgb, type TimingPoint } from './types';
 
 function n(v: number): string {
   if (Number.isInteger(v)) return String(v);
@@ -50,6 +50,11 @@ export function serializeHitObject(o: HitObject, mode: number): string {
     case 'hold':
       return `${head(128)},${Math.round(o.endTime)}:${sampleStr(o.sample)}`;
   }
+}
+
+export function serializeTimingPoint(tp: TimingPoint): string {
+  const effects = (tp.kiai ? 1 : 0) | (tp.omitFirstBarLine ? 8 : 0);
+  return [n(tp.time), n(tp.beatLength), tp.meter, tp.sampleSet, tp.sampleIndex, tp.volume, b(tp.uninherited), effects].join(',');
 }
 
 /** Storyboard objects grouped by layer so they serialize under the right header. */
@@ -152,10 +157,7 @@ export function serializeBeatmap(bm: Beatmap): string {
   out.push('');
 
   out.push('[TimingPoints]');
-  for (const tp of bm.timingPoints) {
-    const effects = (tp.kiai ? 1 : 0) | (tp.omitFirstBarLine ? 8 : 0);
-    out.push([n(tp.time), n(tp.beatLength), tp.meter, tp.sampleSet, tp.sampleIndex, tp.volume, b(tp.uninherited), effects].join(','));
-  }
+  for (const tp of bm.timingPoints) out.push(serializeTimingPoint(tp));
   out.push('');
 
   if (bm.colours.combo.length || bm.colours.sliderBorder || bm.colours.sliderTrackOverride) {

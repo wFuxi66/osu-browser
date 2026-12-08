@@ -24,7 +24,8 @@ function tap() {
   }
   if (taps.length >= 4) {
     const bpm = ((60000 * (taps.length - 1)) / (taps[taps.length - 1] - taps[0])) * music.rate;
-    ed.adjustCurrentRedLine({ beatLength: 60000 / Math.round(bpm) });
+    // Fractional like stable's; hundredths are already finer than tapping can tell.
+    ed.adjustCurrentRedLine({ beatLength: 60000 / (Math.round(bpm * 100) / 100) });
   }
 }
 

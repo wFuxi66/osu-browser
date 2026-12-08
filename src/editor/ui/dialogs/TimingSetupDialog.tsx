@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { music } from '../../../audio/music';
 import { fmt } from '../../../osu/info';
+import { parseTimingPoint } from '../../../osu/parser';
+import { serializeTimingPoint } from '../../../osu/serializer';
 import { controlPointAt, snapTime, sortTimingPoints } from '../../../osu/timing';
 import type { Beatmap, SampleSet, TimingPoint } from '../../../osu/types';
 import { Check, GroupBox, NumberBox, OkCancel, Radio, Row, TrackRow, WinDialog, WinTabs } from '../../../ui/win';
+import { retimeMarkers, retimeObjects, retimer } from '../../retime';
 import { DIVISORS } from '../../shortcuts';
 import { formatTimestamp, shiftObjectTime, snapSliderLength, useEditor } from '../../store';
 
@@ -19,6 +22,8 @@ const LIST_TABS = ['All', 'Timing Points', 'Inherited Points'] as const;
 const SAMPLE_LETTERS = ['', 'N', 'S', 'D'];
 
 let nextKey = 1;
+/** Points copied with Ctrl+C or Copy, kept while the editor is open. */
+let copied: TimingPoint[] = [];
 
 /** F6 Timing and Control Points: edit points on a copy, then apply with the options at the bottom. */
 export function TimingSetupDialog() {
@@ -34,6 +39,7 @@ export function TimingSetupDialog() {
   const [leftTab, setLeftTab] = useState<(typeof LEFT_TABS)[number]>('Timing');
   const [listTab, setListTab] = useState<(typeof LIST_TABS)[number]>('All');
   const [inherit, setInherit] = useState(true);
+  const [, bump] = useState(0);
   const [opts, setOpts] = useState({ scale: false, snap: false, resnapSliders: false, adjust: false, divisor: ed.beatDivisor });
 
   const sorted = useMemo(() => {
@@ -94,31 +100,85 @@ export function TimingSetupDialog() {
     setFocus(null);
   };
 
+  /** Copies the selected points, also as .osu lines for the system clipboard. */
+  const copy = () => {
+    if (!sel.length) return '';
+    copied = sel.map((p) => ({ ...p.tp })).sort((a, b) => a.time - b.time);
+    bump((n) => n + 1);
+    return copied.map(serializeTimingPoint).join('\r\n');
+  };
+
+  /** Pastes points at the current time, keeping their offsets from each other. */
+  const paste = (list: TimingPoint[]) => {
+    if (!list.length) return;
+    const t = Math.round(music.time);
+    const base = Math.min(...list.map((tp) => tp.time));
+    const added = list.map((tp) => ({ key: nextKey++, orig: null, tp: { ...tp, time: t + Math.round(tp.time - base) } }));
+    const taken = (p: DraftPoint) => added.some((a) => a.tp.time === p.tp.time && a.tp.uninherited === p.tp.uninherited);
+    setPoints((ps) => [...ps.filter((p) => !taken(p)), ...added]);
+    setSelected(new Set(added.map((a) => a.key)));
+    setFocus(added[0].key);
+  };
+
+  // Ctrl+C / Ctrl+V on the list, as in stable; text fields keep their own copy and paste.
+  const clip = useRef({ copy, paste });
+  clip.current = { copy, paste };
+  useEffect(() => {
+    const inField = (e: Event) => e.target instanceof HTMLElement && e.target.closest('input, select, textarea') !== null;
+    const onCopy = (e: ClipboardEvent) => {
+      if (inField(e)) return;
+      const text = clip.current.copy();
+      if (!text) return;
+      e.clipboardData?.setData('text/plain', text);
+      e.preventDefault();
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if (inField(e)) return;
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      const parsed = text.split(/\r?\n/).filter((l) => /^\s*-?[\d.]+,/.test(l)).map(parseTimingPoint).filter((tp) => tp !== null);
+      clip.current.paste(parsed.length ? parsed : copied);
+      e.preventDefault();
+    };
+    document.addEventListener('copy', onCopy);
+    document.addEventListener('paste', onPaste);
+    return () => {
+      document.removeEventListener('copy', onCopy);
+      document.removeEventListener('paste', onPaste);
+    };
+  }, []);
+
+  /** Turns the selected points into the other kind: a green line keeps SV 1.0, a red one takes the BPM in effect there. */
+  const convert = (red: boolean) =>
+    setPoints((ps) => {
+      const reds = ps.filter((q) => q.tp.uninherited).sort((a, b) => a.tp.time - b.tp.time);
+      return ps.map((p) => {
+        if (!selected.has(p.key) || p.tp.uninherited === red) return p;
+        // A line of that kind is already there.
+        if (ps.some((q) => q !== p && q.tp.uninherited === red && q.tp.time === p.tp.time)) return p;
+        const inEffect = reds.filter((q) => q.tp.time <= p.tp.time).pop() ?? reds[0];
+        const tp = red
+          ? { ...p.tp, uninherited: true, beatLength: inEffect?.tp.beatLength ?? 500, meter: inEffect?.tp.meter ?? 4 }
+          : { ...p.tp, uninherited: false, beatLength: -100, omitFirstBarLine: false };
+        return { ...p, tp };
+      });
+    });
+
   const apply = () => {
     const old = bm.timingPoints;
-    const next = points.map((p) => p.tp);
-    sortTimingPoints(next);
+    const next = points.map((p) => ({ ...p.tp }));
     // Old red line → its edited version, for keeping objects on their ticks.
-    const pairs = points.filter((p) => p.orig !== null && old[p.orig].uninherited && p.tp.uninherited).map((p) => ({ from: old[p.orig!], to: p.tp })).sort((a, b) => a.from.time - b.from.time);
-    const remap = (t: number) => {
-      if (!pairs.length) return t;
-      let pr = pairs[0];
-      for (const x of pairs) if (x.from.time <= t + 0.5) pr = x;
-      return Math.round(pr.to.time + ((t - pr.from.time) * pr.to.beatLength) / pr.from.beatLength);
-    };
+    const map = retimer(points.filter((p) => p.orig !== null && old[p.orig].uninherited && p.tp.uninherited).map((p) => ({ from: old[p.orig!], to: p.tp })));
+    // Green lines that weren't moved here follow their section, like the objects.
+    const follow = next.filter((tp, k) => {
+      const o = points[k].orig;
+      return !tp.uninherited && o !== null && tp.time === old[o].time;
+    });
     const div = opts.divisor;
     ed.commit((b: Beatmap) => {
+      if (opts.scale) retimeObjects(b, map, follow);
+      sortTimingPoints(next);
       b.timingPoints = next;
-      if (opts.scale) {
-        for (const o of b.hitObjects) {
-          if (o.kind === 'spinner' || o.kind === 'hold') o.endTime = remap(o.endTime);
-          o.time = remap(o.time);
-        }
-      }
-      if (opts.adjust) {
-        b.editor.bookmarks = b.editor.bookmarks.map(remap);
-        if (b.general.previewTime >= 0) b.general.previewTime = remap(b.general.previewTime);
-      }
+      if (opts.adjust) retimeMarkers(b, map);
       if (opts.snap) {
         for (const o of b.hitObjects) {
           shiftObjectTime(o, Math.round(snapTime(b, o.time, div)) - o.time);
@@ -147,6 +207,7 @@ export function TimingSetupDialog() {
                     <NumberBox value={fp.time} step={1} width={110} onChange={(v) => { const delta = Math.round(v) - fp.time; edit((t) => (t.time += delta)); }} />
                   </Row>
                   <button className="tsd-wide" onClick={() => { const delta = Math.round(music.time) - fp.time; edit((t) => (t.time += delta)); }}>Use Current Time</button>
+                  <button className="tsd-wide" onClick={() => convert(!fp.uninherited)}>{fp.uninherited ? 'Make inherited (green line)' : 'Make uninherited (red line)'}</button>
                 </GroupBox>
                 {fp.uninherited ? (
                   <GroupBox title="Timing">
@@ -223,6 +284,8 @@ export function TimingSetupDialog() {
             <div className="tsd-listbar">
               <Check label="Inherit previous timing settings" checked={inherit} onChange={setInherit} />
               <span className="tsd-addrm">
+                <button className="tsd-icon txt" onClick={() => { const text = copy(); if (text) navigator.clipboard?.writeText(text).catch(() => undefined); }} disabled={!selected.size} title="Copy the selected points (Ctrl+C)">Copy</button>
+                <button className="tsd-icon txt" onClick={() => paste(copied)} disabled={!copied.length} title="Paste at the current time (Ctrl+V)">Paste</button>
                 <button className="tsd-icon add" onClick={add} title="Add a point at the current time">+</button>
                 <button className="tsd-icon rm" onClick={remove} disabled={!selected.size} title="Delete the selected points">✕</button>
               </span>

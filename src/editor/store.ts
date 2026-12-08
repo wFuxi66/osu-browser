@@ -21,6 +21,7 @@ import { skins } from '../skin/skin';
 import { ask } from '../ui/prompt';
 import { touchedRecently } from '../ui/touch';
 import { nextPlacementTime, snapSliderLength } from './placement';
+import { retimeMarkers, retimeObjects, retimer } from './retime';
 
 export type Screen = 'compose' | 'design' | 'timing';
 export type Tool = 'select' | 'circle' | 'slider' | 'spinner';
@@ -1268,7 +1269,7 @@ class Editor {
 
   /**
    * Timing tab BPM/offset changes to the red line in effect now. With "Move already placed notes" on, the
-   * objects and green lines of that section follow, so they stay on the same ticks.
+   * objects, green lines, breaks, bookmarks and preview point of that section follow, so they stay on the same ticks.
    */
   adjustCurrentRedLine(patch: { time?: number; beatLength?: number }) {
     const bm = this.bm;
@@ -1276,24 +1277,14 @@ class Editor {
     if (!reds.length) return;
     const red = redLineAt(bm, music.time);
     const i = bm.timingPoints.indexOf(red);
-    const next = reds.find((t) => t.time > red.time);
-    const isFirst = red === reds[0];
-    const end = next ? next.time : Infinity;
     const newTime = patch.time === undefined ? red.time : Math.round(patch.time);
     const newBL = patch.beatLength ?? red.beatLength;
     if (!(newBL > 0)) return;
-    const map = (t: number) => Math.round(newTime + (t - red.time) * (newBL / red.beatLength));
-    const inSection = (t: number) => t < end - 0.5 && (isFirst || t >= red.time - 0.5);
+    const map = retimer(reds.map((r) => ({ from: r, to: r === red ? { time: newTime, beatLength: newBL } : r })));
     this.commit((b) => {
       if (this.moveNotesWithTiming) {
-        for (const o of b.hitObjects) {
-          if (!inSection(o.time)) continue;
-          if (o.kind === 'spinner' || o.kind === 'hold') o.endTime = map(o.endTime);
-          o.time = map(o.time);
-        }
-        b.timingPoints.forEach((tp, k) => {
-          if (k !== i && !tp.uninherited && inSection(tp.time)) tp.time = map(tp.time);
-        });
+        retimeObjects(b, map, b.timingPoints.filter((tp) => !tp.uninherited));
+        retimeMarkers(b, map);
       }
       b.timingPoints[i].time = newTime;
       b.timingPoints[i].beatLength = newBL;

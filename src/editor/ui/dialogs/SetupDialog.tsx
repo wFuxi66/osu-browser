@@ -41,12 +41,29 @@ export function SetupDialog() {
   const mode = g.mode;
   const loggedIn = !!cloud.user;
 
+  // Circle size and approach rate show on the playfield behind while they change; OK keeps them, Cancel puts them back.
+  const [shown] = useState(() => ({ ...ed.bm.difficulty }));
+  const live = (key: 'circleSize' | 'approachRate', v: number) => {
+    set((b) => (b.difficulty[key] = v));
+    if (newDiff) return;
+    ed.bm.difficulty[key] = v;
+    ed.touch();
+  };
+  const unlive = () => {
+    if (newDiff) return;
+    Object.assign(ed.bm.difficulty, { circleSize: shown.circleSize, approachRate: shown.approachRate });
+    ed.touch();
+  };
+
   const close = () => {
+    unlive();
     ed.pendingNewDifficulty = null;
     ed.openDialog(null);
   };
 
   const ok = async () => {
+    // Back to the old values first, so undo returns to them.
+    unlive();
     for (const [name, blob] of pendingFiles) ed.setFile(name, blob);
     const apply = (target: Beatmap) => {
       target.metadata = { ...draft.metadata };
@@ -91,6 +108,18 @@ export function SetupDialog() {
   const uniform = useMemo(() => tps.every((t) => t.volume === tps[0].volume && t.sampleIndex === tps[0].sampleIndex && t.sampleSet === tps[0].sampleSet), [tps]);
   const volume = tps[0]?.volume ?? 100;
   const customIndex = tps[0]?.sampleIndex ?? 0;
+
+  // Colours tab: the picked combo colour is the one Remove and the arrows act on (the last one by default).
+  const combo = draft.colours.combo;
+  const [picked, setPicked] = useState<number | null>(null);
+  const pick = Math.min(picked ?? combo.length - 1, combo.length - 1);
+  const moveColour = (dir: -1 | 1) => {
+    set((b) => {
+      const c = b.colours.combo;
+      [c[pick], c[pick + dir]] = [c[pick + dir], c[pick]];
+    });
+    setPicked(pick + dir);
+  };
 
   const preview = (bits: number) => {
     const s = g.sampleSet === 'Normal' ? 1 : g.sampleSet === 'Drum' ? 3 : 2;
@@ -141,11 +170,11 @@ export function SetupDialog() {
           <GroupBox title="Difficulty">
             <TrackRow label="HP Drain Rate" left="Easy" right="Hard" value={d.hpDrainRate} min={0} max={10} step={0.1} onChange={(v) => set((b) => (b.difficulty.hpDrainRate = v))} />
             {mode === 3 ? (
-              <TrackRow label="Key Count" value={Math.round(d.circleSize)} min={1} max={18} step={1} onChange={(v) => set((b) => (b.difficulty.circleSize = v))} />
+              <TrackRow label="Key Count" value={Math.round(d.circleSize)} min={1} max={18} step={1} onChange={(v) => live('circleSize', v)} />
             ) : (
-              <TrackRow label="Circle Size" left="Large" right="Small" value={d.circleSize} min={0} max={10} step={0.1} disabled={mode === 1} onChange={(v) => set((b) => (b.difficulty.circleSize = v))} />
+              <TrackRow label="Circle Size" left="Large" right="Small" value={d.circleSize} min={0} max={10} step={0.1} disabled={mode === 1} onChange={(v) => live('circleSize', v)} />
             )}
-            <TrackRow label="Approach Rate" left="Slow" right="Fast" value={d.approachRate} min={0} max={10} step={0.1} disabled={mode === 1 || mode === 3} onChange={(v) => set((b) => (b.difficulty.approachRate = v))} />
+            <TrackRow label="Approach Rate" left="Slow" right="Fast" value={d.approachRate} min={0} max={10} step={0.1} disabled={mode === 1 || mode === 3} onChange={(v) => live('approachRate', v)} />
             <TrackRow label="Overall Difficulty" left="Easy" right="Insane" value={d.overallDifficulty} min={0} max={10} step={0.1} onChange={(v) => set((b) => (b.difficulty.overallDifficulty = v))} />
           </GroupBox>
         )}
@@ -188,16 +217,18 @@ export function SetupDialog() {
             <GroupBox title="Combo Colours">
               <Check label="Enable Custom Colours" checked={draft.colours.combo.length > 0} onChange={(v) => set((b) => (b.colours.combo = v ? DEFAULT_COMBO_COLOURS.map((c) => ({ ...c })) : []))} />
               <div className="win-colours">
-                {draft.colours.combo.map((c, i) => (
-                  <label key={i} className="win-colour">
-                    <input type="color" value={hex(c)} onChange={(e) => set((b) => (b.colours.combo[i] = fromHex(e.target.value)))} />
-                    Combo {i + 1}
-                  </label>
+                {combo.map((c, i) => (
+                  <span key={i} className="win-colour">
+                    <input type="color" value={hex(c)} aria-label={`Combo ${i + 1}`} onChange={(e) => set((b) => (b.colours.combo[i] = fromHex(e.target.value)))} />
+                    <Radio name="combo-colour" label={`Combo ${i + 1}`} checked={i === pick} onChange={() => setPicked(i)} />
+                  </span>
                 ))}
               </div>
               <div className="win-buttonrow">
-                <button disabled={!draft.colours.combo.length || draft.colours.combo.length >= 8} onClick={() => set((b) => b.colours.combo.push({ r: 255, g: 255, b: 255 }))}>New Combo Colour</button>
-                <button disabled={draft.colours.combo.length <= 2} onClick={() => set((b) => b.colours.combo.pop())}>Remove Combo Colour</button>
+                <button disabled={!combo.length || combo.length >= 8} onClick={() => set((b) => b.colours.combo.push({ r: 255, g: 255, b: 255 }))}>New Combo Colour</button>
+                <button disabled={combo.length <= 2} onClick={() => { set((b) => b.colours.combo.splice(pick, 1)); setPicked(Math.max(0, pick - 1)); }}>Remove Combo Colour</button>
+                <button disabled={pick <= 0} onClick={() => moveColour(-1)} title="Move the picked colour earlier">◀</button>
+                <button disabled={pick >= combo.length - 1} onClick={() => moveColour(1)} title="Move the picked colour later">▶</button>
               </div>
             </GroupBox>
             <GroupBox title="Sliders">

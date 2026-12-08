@@ -1,7 +1,7 @@
 // Global animation frame loop + hitsound/metronome scheduling during playback.
 import { hitsounds, objectSoundEvents, objectSustainedSounds, type SoundEvent, type SustainedSound } from '../audio/hitsounds';
 import { music } from '../audio/music';
-import { redLineAt } from '../osu/timing';
+import { metronomeBeats } from './metronome';
 import { editor } from './store';
 import { storyboard } from './storyboard/runtime';
 
@@ -141,16 +141,7 @@ function schedule(now: number) {
 }
 
 function scheduleMetronome(from: number, to: number, now: number, rate: number) {
-  const bm = editor.bm;
-  const red = redLineAt(bm, to);
-  if (!(red.beatLength > 0)) return;
-  const first = Math.ceil((from - red.time) / red.beatLength + 1e-6);
-  for (let k = first; red.time + k * red.beatLength <= to; k++) {
-    const t = red.time + k * red.beatLength;
-    const delay = Math.max(0, (t - now) / rate / 1000);
-    const accent = ((k % red.meter) + red.meter) % red.meter === 0;
-    hitsounds.playMetronome(accent, delay);
-  }
+  for (const b of metronomeBeats(editor.bm.timingPoints, from, to)) hitsounds.playMetronome(b.accent, Math.max(0, (b.time - now) / rate / 1000));
 }
 
 const reported = new Set<string>();

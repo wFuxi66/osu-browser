@@ -98,6 +98,7 @@ export function serializeBeatmap(bm: Beatmap): string {
   out.push(`LetterboxInBreaks: ${b(g.letterboxInBreaks)}`);
   if (!g.storyFireInFront) out.push('StoryFireInFront: 0');
   if (g.useSkinSprites) out.push('UseSkinSprites: 1');
+  if (g.alwaysShowPlayfield) out.push('AlwaysShowPlayfield: 1');
   if (g.overlayPosition && g.overlayPosition !== 'NoChange') out.push(`OverlayPosition: ${g.overlayPosition}`);
   if (g.skinPreference) out.push(`SkinPreference: ${g.skinPreference}`);
   if (g.epilepsyWarning) out.push('EpilepsyWarning: 1');

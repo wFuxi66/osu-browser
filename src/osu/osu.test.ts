@@ -112,6 +112,7 @@ describe('parser/serializer', () => {
     expect(bm.general.storyFireInFront).toBe(false);
     expect(text).toContain('LetterboxInBreaks: 0\r\nStoryFireInFront: 0\r\n');
     expect(serializeBeatmap(parseOsu(SAMPLE.replace('StoryFireInFront: 0\n', '')))).not.toContain('StoryFireInFront');
+    expect(serializeBeatmap(parseOsu(SAMPLE.replace('StoryFireInFront: 0\n', 'StoryFireInFront: 0\nAlwaysShowPlayfield: 1\n')))).toContain('AlwaysShowPlayfield: 1');
     // Serializing twice is stable.
     expect(serializeBeatmap(again)).toBe(text);
   });

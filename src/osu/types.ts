@@ -109,6 +109,8 @@ export interface BeatmapGeneral {
   /** Storyboard drawn in front of combo fire; stable only writes it when off. */
   storyFireInFront: boolean;
   useSkinSprites: boolean;
+  /** Deprecated stable setting; kept so saving doesn't drop it. */
+  alwaysShowPlayfield: boolean;
   overlayPosition: string;
   skinPreference: string;
   epilepsyWarning: boolean;
@@ -204,6 +206,7 @@ export function createEmptyBeatmap(): Beatmap {
       letterboxInBreaks: false,
       storyFireInFront: true,
       useSkinSprites: false,
+      alwaysShowPlayfield: false,
       overlayPosition: 'NoChange',
       skinPreference: '',
       epilepsyWarning: false,

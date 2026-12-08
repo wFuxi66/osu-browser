@@ -215,6 +215,7 @@ function applyKeyValue(bm: Beatmap, section: string, key: string, value: string)
       case 'LetterboxInBreaks': g.letterboxInBreaks = bool(value); break;
       case 'StoryFireInFront': g.storyFireInFront = bool(value); break;
       case 'UseSkinSprites': g.useSkinSprites = bool(value); break;
+      case 'AlwaysShowPlayfield': g.alwaysShowPlayfield = bool(value); break;
       case 'OverlayPosition': g.overlayPosition = value; break;
       case 'SkinPreference': g.skinPreference = value; break;
       case 'EpilepsyWarning': g.epilepsyWarning = bool(value); break;

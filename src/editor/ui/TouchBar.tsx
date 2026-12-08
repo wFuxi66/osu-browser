@@ -7,6 +7,7 @@ import { editor, useEditor } from '../store';
 import { touchMods, useTouch, useTouchMods, type TouchMods } from '../../ui/touch';
 import { PauseIcon, PlayIcon } from './icons';
 import { nodeMenu } from '../playfield/stdPlayfield';
+import { closeObjectMenu, objectMenu } from '../playfield/objectMenu';
 import { activePlayfield } from './Playfield';
 
 // Phone layout: time controls under the left thumb (play/pause and a jog strip), editing actions under the right
@@ -28,6 +29,7 @@ export function TouchBar() {
       </div>
       <ContextBar />
       <NodeMenuPopup />
+      <ObjectMenuPopup />
     </>
   );
 }
@@ -313,6 +315,27 @@ function NodeMenuPopup() {
           Delete node
         </button>
       )}
+    </div>
+  );
+}
+
+/** What a long press on an object offers (see rightClickObject): the right click's Delete, and a few more. */
+function ObjectMenuPopup() {
+  const ed = useEditor();
+  const m = objectMenu.current;
+  if (!m || !ed.hasProject || ed.selection.size === 0) return null;
+  const run = (a: string) => () => {
+    closeObjectMenu();
+    runAction(a);
+  };
+  return (
+    <div className="ed-node-menu" style={{ left: m.x, top: m.y }}>
+      {ed.bm.general.mode !== 3 && <button onClick={run('newCombo')}>New combo</button>}
+      <button onClick={run('copy')}>Copy</button>
+      <button onClick={run('cut')}>Cut</button>
+      <button className="danger" onClick={run('delete')}>
+        Delete
+      </button>
     </div>
   );
 }

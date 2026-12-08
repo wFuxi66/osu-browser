@@ -3,6 +3,7 @@ import { music } from '../../audio/music';
 import { findFile } from '../../project/project';
 import { onFrame, redrawNext } from '../playback';
 import { CatchMode } from '../playfield/catchMode';
+import { closeObjectMenu } from '../playfield/objectMenu';
 import { ManiaMode } from '../playfield/maniaMode';
 import { StdMode } from '../playfield/stdMode';
 import { TaikoMode } from '../playfield/taikoMode';
@@ -217,7 +218,8 @@ export function Playfield() {
       keyMods = e;
       syncMods(e);
     };
-    // Touch: a long press is the right click, placement tools preview under the finger and place on lift,
+    // Touch: a long press is the right click (on an object, its menu; none while a placement previews), placement
+    // tools preview under the finger and place on lift,
     // a two-finger horizontal swipe seeks like the wheel (swiping left moves forward in time), and a pinch changes
     // distance spacing like Alt + wheel. Placing an object moves the playhead on afterwards (see editor.advanceAfterPlace).
     let swipeSteps = 0;
@@ -237,6 +239,7 @@ export function Playfield() {
       press: (x, y, kind) => {
         if (!editor.hasProject) return;
         syncMods(keyMods);
+        closeObjectMenu();
         if (kind === 'tap' && editor.leavePlacement(ensureMode().inPlayfield?.(x, lift(y)) === false)) return;
         ensureMode().pointerDown(x, lift(y), kind === 'long' ? 2 : 0, kind === 'drag');
       },

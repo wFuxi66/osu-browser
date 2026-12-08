@@ -4,6 +4,7 @@ import { getSliderPath } from '../../osu/curves';
 import { objectEndTime, redLineAt, svAt } from '../../osu/timing';
 import { defaultSample, newObjectId, type HitObject } from '../../osu/types';
 import { editor, snapSliderLength } from '../store';
+import { rightClickObject } from './objectMenu';
 import type { Modifiers } from './snapping';
 import type { PlayfieldMode } from './types';
 
@@ -150,7 +151,7 @@ export class TaikoMode implements PlayfieldMode {
     const hit = this.hitTest(x, y, t);
     if (button === 2) {
       if (editor.placing?.kind === 'spinner') editor.spinnerClick();
-      else if (hit) editor.deleteObject(hit.id);
+      else if (hit) rightClickObject(hit.id, x, y);
       else editor.toggleNewCombo();
       return;
     }

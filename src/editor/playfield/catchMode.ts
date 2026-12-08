@@ -17,6 +17,7 @@ import { defaultSample, newObjectId, type HitObject, type Rgb } from '../../osu/
 import { comboColours } from '../../skin/skin';
 import { rgba, shade } from '../render/draw';
 import { editor, shiftObjectTime, translateObject } from '../store';
+import { rightClickObject } from './objectMenu';
 import { drawBeatLines } from './scrolling';
 import { distanceSnapActive, expectedDistance, type Modifiers } from './snapping';
 import type { PlayfieldMode } from './types';
@@ -374,7 +375,7 @@ export class CatchMode implements PlayfieldMode {
     }
     const hit = this.hitTest(x, y, t);
     if (button === 2) {
-      if (hit) editor.deleteObject(hit.id);
+      if (hit) rightClickObject(hit.id, x, y);
       return;
     }
     if (button !== 0) return;

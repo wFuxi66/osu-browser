@@ -48,6 +48,14 @@ describe('TouchGesture', () => {
     expect(log).toEqual(['hover 10,10', 'press 10,10 long', 'release', 'leave']);
   });
 
+  it('no long press while previewing a placement: holding still to aim then lifting places', () => {
+    const { g, log } = recorder(true);
+    g.down(1, 10, 10, 0);
+    expect(g.tick(LONG_PRESS_MS + 500)).toBe(false);
+    g.up(1, 2000);
+    expect(log).toEqual(['hover 10,10', 'press 10,10 tap', 'release', 'leave']);
+  });
+
   it('no long press once the finger moved', () => {
     const { g, log } = recorder(true);
     g.down(1, 10, 10, 0);

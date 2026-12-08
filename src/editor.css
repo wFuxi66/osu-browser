@@ -235,8 +235,12 @@
 [data-touch] .ed-right { right: var(--sa-r); }
 [data-touch] .ed-thumb-left { left: calc(var(--u) * 84 + 10px + var(--sa-l)); }
 [data-touch] .ed-ctx { right: calc(var(--u) * 76 + 10px + var(--sa-r)); }
+[data-touch] .ed-tip { font-size: max(calc(var(--u) * 10), 11px); }
+[data-phone] .ed-tip { top: calc(var(--top-h) + 4px); padding: 0 calc(var(--side-r) + var(--sa-r)) 0 calc(var(--side-l) + var(--sa-l)); }
 /* Touch: the timing panel's controls get finger-sized, and the panel fits between the bars, scrolling if it must. */
-[data-touch] .tm-panel { top: calc(var(--top-h) + 6px); width: min(calc(100% - 24px), max(calc(var(--u) * 640), 520px)); height: auto; max-height: calc(100% - var(--top-h) - var(--bottom-h) - 12px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 12px 16px; }
+[data-touch] .tm-panel { --tm-top: max(calc(var(--u) * 152), calc(var(--top-h) + 24px)); top: var(--tm-top); width: min(calc(100% - 24px), max(calc(var(--u) * 640), 520px)); height: auto; max-height: calc(100% - var(--tm-top) - var(--bottom-h) - 6px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 12px 16px; }
+/* Phone: no tip line above it (EditorShell), so it starts right under the top bar. */
+[data-phone] .tm-panel { --tm-top: calc(var(--top-h) + 6px); }
 [data-touch] .tm-grid { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 6px; column-gap: 10px; }
 [data-touch] .tm-label { font-size: max(calc(var(--u) * 18.5), 14px); }
 [data-touch] .tm-note, [data-touch] .tm-empty { font-size: max(calc(var(--u) * 17), 12px); }

@@ -47,7 +47,7 @@ export function EditorShell() {
             {phone && <PositionReadout />}
           </>
         )}
-        {ed.screen !== 'design' && !phone && <Tip />}
+        {(ed.screen === 'compose' || (ed.screen === 'timing' && !phone)) && <Tip />}
         <BottomBar />
       </div>
       <Dialogs />
@@ -348,13 +348,27 @@ const TIPS = [
   'Drag the end of a slider in the timeline to add or remove repeats.',
 ];
 
+// Touch screens get these instead: the gestures that stand in for the mouse and keys.
+const TOUCH_TIPS = [
+  'Hold an object for its menu: new combo, copy, cut or delete.',
+  'Tap with two fingers to undo, with three to redo.',
+  'Pinch the playfield to change the distance spacing, or the timeline to zoom it.',
+  'Swipe with two fingers to seek. The jog strip steps one beat tick at a time.',
+  'While placing a slider, double tap to make the last node red; +Repeat adds a repeat.',
+  'Tap a node of a selected slider to make it red or delete it. Hold the slider to add a node.',
+  'The … button holds Ctrl (multi-select), Alt (distance snap) and Shift down until you tap them again.',
+  'Nothing saves automatically: save from the File menu, or with the Save button on a phone.',
+  'Every gesture is listed in Help → Show in-game help.',
+];
+
 function Tip() {
+  const tips = useTouch() ? TOUCH_TIPS : TIPS;
   const [i, setI] = useState(() => Math.floor(Math.random() * TIPS.length));
   useEffect(() => {
     const t = setInterval(() => setI((n) => (n + 1) % TIPS.length), 20000);
     return () => clearInterval(t);
   }, []);
-  return <div className="ed-tip" key={i}>{TIPS[i]}</div>;
+  return <div className="ed-tip" key={i}>{tips[i % tips.length]}</div>;
 }
 
 // ------------------------------------------------------------------ bottom bar

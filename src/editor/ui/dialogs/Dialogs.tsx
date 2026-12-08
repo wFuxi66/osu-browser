@@ -5,6 +5,7 @@ import { runAiMod } from '../../aimod';
 import { ACTIONS, keyLabel, keysFor, type Keybinds } from '../../keybinds';
 import { editor, formatTimestamp, useEditor } from '../../store';
 import { Player } from '../../../play/Player';
+import { useTouch } from '../../../ui/touch';
 import { SetupDialog } from './SetupDialog';
 import { TimingSetupDialog } from './TimingSetupDialog';
 import {
@@ -95,8 +96,22 @@ const OTHER_CONTROLS: [string, [string, string][]][] = [
   ]],
 ];
 
+// Touch screens: the gestures standing in for the mouse and the held keys (see src/ui/touch.ts).
+const TOUCH_CONTROLS: [string, [string, string][]] = ['Touch', [
+  ['Tap', 'Click: select, or place with a placement tool'], ['Drag (placing)', 'Aim; the object goes where the finger lifts'],
+  ['Drag empty space (select)', 'Move the selection'], ['Long press an object', 'Its menu: new combo, copy, cut, delete'],
+  ['Tap a slider node', 'Make it red / white, or delete it'], ['Long press a selected slider', 'Add a node there'],
+  ['Double tap', 'Jump to the object; red node while placing a slider'], ['Two-finger swipe', 'Seek'],
+  ['Pinch (playfield)', 'Distance spacing'], ['Pinch (timeline)', 'Zoom'], ['Long press + drag (timeline)', 'Box select'],
+  ['Two / three-finger tap', 'Undo / redo'], ['Jog strip', 'Drag to step through the beat ticks'],
+  ['… button', 'Sticky Ctrl (multi-select), Alt (distance snap) and Shift'],
+]];
+
 function ShortcutsDialog() {
   const close = () => editor.openDialog(null);
+  const touch = useTouch();
+  const groups = [...bindingGroups(editor.prefs.keybinds), ...OTHER_CONTROLS];
+  groups.splice(touch ? 0 : groups.length, 0, TOUCH_CONTROLS);
   return (
     <WinDialog title="osu! editor help" width={760} onClose={close} footer={<OkCancel okLabel="Close" onOk={close} onCancel={close} />}>
       <p className="win-muted">
@@ -104,7 +119,7 @@ function ShortcutsDialog() {
         Alt+W sets the normal addition set. Change any key in Options → Input.
       </p>
       <div className="help-grid">
-        {[...bindingGroups(editor.prefs.keybinds), ...OTHER_CONTROLS].map(([group, list]) => (
+        {groups.map(([group, list]) => (
           <div key={group} className="win-group">
             <b>{group}</b>
             <table>

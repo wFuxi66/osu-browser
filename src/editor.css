@@ -321,4 +321,4 @@
 [data-phone] .ed-progress { margin-right: 8px; }
 [data-phone] .ed-transport { gap: 2px; padding-right: 6px; }
 [data-phone] .ed-transport button { min-width: 44px; height: 40px; }
-[data-phone] .ed-speed { font-size: 12px; }
+[data-phone] .ed-speed, [data-phone] .ed-save { font-size: 12px; }

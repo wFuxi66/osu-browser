@@ -455,6 +455,8 @@ function BottomBar() {
         <div className="ed-transport">
           <button onClick={() => music.toggle()} title={music.playing ? 'Pause' : 'Play'}>{music.playing ? <PauseIcon /> : <PlayIcon />}</button>
           <button className="ed-test" onClick={() => { music.pause(); ed.openDialog('test'); }} title="Test"><TestIcon /> Test</button>
+          {/* One tap to save; lit, with stable's caption star, while there are unsaved changes. */}
+          <button className={`ed-save ${ed.dirty ? 'lit' : ''}`} onClick={() => void ed.save()} title="Save">{ed.dirty ? 'Save*' : 'Saved'}</button>
           <button className={`ed-speed ${i === 3 ? '' : 'lit'}`} onClick={() => ed.setPlaybackRate(rates[(i + rates.length - 1) % rates.length])} title="Playback rate">
             {Math.round(music.rate * 100)}%
           </button>

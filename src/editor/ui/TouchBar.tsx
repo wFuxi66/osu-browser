@@ -221,6 +221,17 @@ function ContextBar() {
       { label: 'Cancel', run: () => activePlayfield.current?.cancel() },
       { label: 'Undo', run: act('undo'), disabled: !ed.canUndo },
     ];
+    // The right click's repeat while placing a slider (a long press only aims on touch).
+    const pl = ed.placing;
+    if (pl.kind === 'slider' && ed.bm.general.mode === 0) {
+      buttons.splice(1, 0, {
+        label: pl.slides > 1 ? `Repeat +${pl.slides - 1}` : '+Repeat',
+        run: () => {
+          pl.slides += 1;
+          ed.emit();
+        },
+      });
+    }
   } else if (hasSel) {
     buttons = [
       { label: 'Copy', run: act('copy') },
@@ -246,6 +257,7 @@ function ContextBar() {
       { label: 'Redo', run: act('redo'), disabled: !ed.canRedo },
       { label: 'DS −0.1', run: ds(-0.1) },
       { label: 'DS +0.1', run: ds(0.1) },
+      { label: 'Paste', run: act('paste'), disabled: !ed.canPaste },
     ];
     extra = IDLE_MORE;
   } else {

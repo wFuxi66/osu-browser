@@ -213,6 +213,7 @@ function applyKeyValue(bm: Beatmap, section: string, key: string, value: string)
       case 'StackLeniency': g.stackLeniency = num(value, 0.7); break;
       case 'Mode': g.mode = Math.min(3, Math.max(0, num(value))) as GameMode; break;
       case 'LetterboxInBreaks': g.letterboxInBreaks = bool(value); break;
+      case 'StoryFireInFront': g.storyFireInFront = bool(value); break;
       case 'UseSkinSprites': g.useSkinSprites = bool(value); break;
       case 'OverlayPosition': g.overlayPosition = value; break;
       case 'SkinPreference': g.skinPreference = value; break;

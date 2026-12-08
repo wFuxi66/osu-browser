@@ -106,6 +106,8 @@ export interface BeatmapGeneral {
   stackLeniency: number;
   mode: GameMode;
   letterboxInBreaks: boolean;
+  /** Storyboard drawn in front of combo fire; stable only writes it when off. */
+  storyFireInFront: boolean;
   useSkinSprites: boolean;
   overlayPosition: string;
   skinPreference: string;
@@ -200,6 +202,7 @@ export function createEmptyBeatmap(): Beatmap {
       stackLeniency: 0.7,
       mode: 0,
       letterboxInBreaks: false,
+      storyFireInFront: true,
       useSkinSprites: false,
       overlayPosition: 'NoChange',
       skinPreference: '',

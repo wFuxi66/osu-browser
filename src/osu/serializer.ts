@@ -1,4 +1,4 @@
-import { SAMPLE_SET_NAMES, type Beatmap, type HitObject, type HitSample, type Rgb } from './types';
+import { SAMPLE_SET_NAMES, type Beatmap, type HitObject, type HitSample, type Rgb, type TimingPoint } from './types';
 
 function n(v: number): string {
   if (Number.isInteger(v)) return String(v);
@@ -52,6 +52,11 @@ export function serializeHitObject(o: HitObject, mode: number): string {
   }
 }
 
+export function serializeTimingPoint(tp: TimingPoint): string {
+  const effects = (tp.kiai ? 1 : 0) | (tp.omitFirstBarLine ? 8 : 0);
+  return [n(tp.time), n(tp.beatLength), tp.meter, tp.sampleSet, tp.sampleIndex, tp.volume, b(tp.uninherited), effects].join(',');
+}
+
 /** Storyboard objects grouped by layer so they serialize under the right header. */
 function groupStoryboard(lines: string[]) {
   const layers: Record<string, string[]> = { Background: [], Fail: [], Pass: [], Foreground: [], Overlay: [], Samples: [], Other: [] };
@@ -91,6 +96,7 @@ export function serializeBeatmap(bm: Beatmap): string {
   out.push(`StackLeniency: ${n(g.stackLeniency)}`);
   out.push(`Mode: ${g.mode}`);
   out.push(`LetterboxInBreaks: ${b(g.letterboxInBreaks)}`);
+  if (!g.storyFireInFront) out.push('StoryFireInFront: 0');
   if (g.useSkinSprites) out.push('UseSkinSprites: 1');
   if (g.overlayPosition && g.overlayPosition !== 'NoChange') out.push(`OverlayPosition: ${g.overlayPosition}`);
   if (g.skinPreference) out.push(`SkinPreference: ${g.skinPreference}`);
@@ -151,10 +157,7 @@ export function serializeBeatmap(bm: Beatmap): string {
   out.push('');
 
   out.push('[TimingPoints]');
-  for (const tp of bm.timingPoints) {
-    const effects = (tp.kiai ? 1 : 0) | (tp.omitFirstBarLine ? 8 : 0);
-    out.push([n(tp.time), n(tp.beatLength), tp.meter, tp.sampleSet, tp.sampleIndex, tp.volume, b(tp.uninherited), effects].join(','));
-  }
+  for (const tp of bm.timingPoints) out.push(serializeTimingPoint(tp));
   out.push('');
 
   if (bm.colours.combo.length || bm.colours.sliderBorder || bm.colours.sliderTrackOverride) {

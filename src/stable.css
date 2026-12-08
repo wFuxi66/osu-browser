@@ -269,6 +269,7 @@
 .win-window .tsd-icon { min-width: 0; width: 22px; height: 22px; padding: 0; background: none; border: none; font-weight: 700; font-size: 16px; line-height: 1; }
 .win-window .tsd-icon.add { color: #2fa52f; }
 .win-window .tsd-icon.rm { color: #e02020; font-size: 13px; }
+.win-window .tsd-icon.txt { width: auto; padding: 0 4px; font-size: 12px; font-weight: 400; text-decoration: underline; }
 .tsd-apply { margin-top: 8px; padding: 0 2px; }
 .tsd-apply-grid { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 16px; margin-top: 4px; align-items: center; }
 .tsd-divisor { display: inline-flex; align-items: center; gap: 4px; }

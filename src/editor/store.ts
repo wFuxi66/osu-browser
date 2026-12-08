@@ -20,6 +20,7 @@ import { cloud } from '../project/cloud';
 import { skins } from '../skin/skin';
 import { ask } from '../ui/prompt';
 import { touchedRecently } from '../ui/touch';
+import { fitBreaks } from './breaks';
 import { nextPlacementTime, snapSliderLength } from './placement';
 import { retimeMarkers, retimeObjects, retimer } from './retime';
 
@@ -724,6 +725,8 @@ class Editor {
     bm.hitObjects.sort((a, b) => a.time - b.time);
     sortTimingPoints(bm.timingPoints);
     bm.editor.bookmarks.sort((a, b) => a - b);
+    // Like stable, an object placed or moved into a break cuts it down (or removes it).
+    bm.events.breaks = fitBreaks(bm);
   }
 
   // ---------------------------------------------------------------- editor settings

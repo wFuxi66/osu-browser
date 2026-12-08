@@ -77,6 +77,9 @@ export class StdMode implements PlayfieldMode {
   cancel() {
     return this.pf.cancel();
   }
+  liveHit(x?: number, y?: number) {
+    this.pf.liveHit(x === undefined || y === undefined ? undefined : this.osu(x, y));
+  }
   commitPlacement() {
     this.pf.finishSlider();
   }

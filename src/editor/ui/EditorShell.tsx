@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { music } from '../../audio/music';
 import { sliderEndPosition } from '../../osu/curves';
 import { fmt } from '../../osu/info';
-import { objectEndTime } from '../../osu/timing';
+import { objectEndTime, pixelsPerBeat, svAt } from '../../osu/timing';
 import { SAMPLE_SET_NAMES, type HitObject, type SampleSet, type Vec2 } from '../../osu/types';
 import { breakAt } from '../breaks';
 import { onFrame } from '../playback';
@@ -229,6 +229,12 @@ function PositionReadout() {
           };
           if (idx > 0) lines.push(`Prev: ${fmt(ratio(objs[idx - 1], o), 2)}x`);
           if (idx >= 0 && idx < objs.length - 1) lines.push(`Next: ${fmt(ratio(o, objs[idx + 1]), 2)}x`);
+          if (o.kind === 'slider') {
+            // One span's length in beats (and osu!px), and the green line's velocity multiplier in effect there.
+            const beats = o.length / pixelsPerBeat(bm, o.time);
+            lines.push(`Length: ${fmt(beats, 2)} beats${o.slides > 1 ? ` ×${o.slides}` : ''} (${Math.round(o.length)}px)`);
+            lines.push(`SV: ${fmt(svAt(bm, o.time), 2)}x`);
+          }
           el.classList.add('selected');
         } else {
           const c = activePlayfield.current?.cursor;

@@ -176,6 +176,22 @@ function useMenus(): { menus: [string, Item[]][]; caption: string } {
             action: () => void ed.requestSwitchDifficulty(d.id),
           })),
         },
+        {
+          // Stable only has this for osu!mania; here it's drawn on the osu! playfield. Never saved into the map.
+          label: 'For Reference',
+          disabled: mode !== 0,
+          submenu: [
+            { label: 'None', checked: !ed.reference, action: () => { ed.referenceId = null; ed.emit(); } },
+            ...ed.project!.difficulties.flatMap((d, i) =>
+              i === ed.diffIndex ? [] : [{
+                label: d.beatmap.metadata.version || '(unnamed)',
+                checked: ed.referenceId === d.id,
+                disabled: d.beatmap.general.mode !== mode,
+                action: () => { ed.referenceId = d.id; ed.emit(); },
+              }],
+            ),
+          ],
+        },
       ],
     },
     { label: 'Save', shortcut: key('save'), action: () => void ed.save() },
@@ -262,6 +278,7 @@ function useMenus(): { menus: [string, Item[]][]; caption: string } {
     sep,
     { label: 'Create Polygon Circles...', shortcut: key('polygon'), action: () => ed.openDialog('polygon'), disabled: mode !== 0 },
     { label: 'Convert slider to stream...', shortcut: key('stream'), action: () => ed.openDialog('stream'), disabled: !ed.selectedObjects.some((o) => o.kind === 'slider') },
+    { label: 'Enable live mapping mode', shortcut: key('liveMapping'), checked: ed.liveMapping, disabled: mode !== 0, action: () => { ed.liveMapping = !ed.liveMapping; ed.emit(); } },
   ];
 
   const designMenu: Item[] = [

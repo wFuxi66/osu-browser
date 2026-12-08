@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEmptyBeatmap } from '../osu/types';
+import { createEmptyBeatmap, type Slider } from '../osu/types';
 import type { Project } from '../project/project';
 
 const { music, saveProjectLocal, prompt } = vi.hoisted(() => ({
@@ -83,5 +83,34 @@ describe('the audio offset of a file format', () => {
     expect(music.offset).toBe(34);
     editor.closeProject();
     expect(music.offset).toBe(10);
+  });
+});
+
+describe('the selection sample set', () => {
+  it('is mixed when a slider edge has its own set, and follows the slider where the edge is auto', async () => {
+    await editor.openProject(project([14]));
+    const s: Slider = {
+      kind: 'slider', id: 1, x: 0, y: 0, time: 0, newCombo: true, comboSkip: 0, hitSound: 0, curveType: 'L', points: [{ x: 100, y: 0 }],
+      slides: 1, length: 100, edgeSounds: [0, 0], sample: { normalSet: 2, additionSet: 0, index: 0, volume: 0, filename: '' },
+      edgeSets: [{ normal: 0, addition: 0 }, { normal: 2, addition: 0 }],
+    };
+    editor.bm.hitObjects = [s];
+    editor.select([1]);
+    expect(editor.selectionHitsoundState().normalSet).toBe(2);
+    s.edgeSets[1].normal = 3;
+    expect(editor.selectionHitsoundState().normalSet).toBe(-1);
+  });
+});
+
+describe('the reference difficulty', () => {
+  it('is another difficulty, and is dropped when it becomes the one being edited', async () => {
+    await editor.openProject(project([14, 14]));
+    editor.referenceId = 'd1';
+    expect(editor.reference?.bm).toBe(editor.project!.difficulties[1].beatmap);
+    // Processed once, not on every frame.
+    expect(editor.reference).toBe(editor.reference);
+    await editor.switchDifficulty(1);
+    expect(editor.referenceId).toBeNull();
+    expect(editor.reference).toBeNull();
   });
 });

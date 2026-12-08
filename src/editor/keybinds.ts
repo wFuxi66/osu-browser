@@ -78,6 +78,8 @@ export const ACTIONS: ActionDef[] = [
   a('Compose', 'grid3', 'Grid size: medium', 'Ctrl+Digit3'),
   a('Compose', 'grid4', 'Grid size: large', 'Ctrl+Digit4'),
   a('Compose', 'lock', 'Lock notes', 'KeyL'),
+  // Stable's Ctrl+Tab belongs to the browser.
+  a('Compose', 'liveMapping', 'Live mapping mode (hit keys place circles while playing)', 'Shift+Tab'),
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => a('Compose', `divisor${n}`, `Beat snap divisor 1/${n}`, `Shift+Digit${n}`)),
 
   a('Hitsounds', 'newCombo', 'New combo', 'KeyQ'),

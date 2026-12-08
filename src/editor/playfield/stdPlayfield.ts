@@ -21,14 +21,17 @@ import {
   type View,
 } from '../render/draw';
 import { sliderFromShape } from '../placement';
-import { clampMoveToPlayfield, editor, PLAYFIELD_H, PLAYFIELD_W, translateObject } from '../store';
+import { clampMoveToPlayfield, editor, PLAYFIELD_H, PLAYFIELD_W, transformObjects, translateObject } from '../store';
 import { touchedRecently } from '../../ui/touch';
 import { clampToPlayfield, distanceSnapActive, distanceSnapCentre, gridSnapActive, snapPosition, type Modifiers } from './snapping';
+import { boxHandles, rotateTransform, scaleTransform, selectionBox, type Box, type Handle } from './transformHandles';
 
 type Drag =
   | { kind: 'move'; start: Vec2; anchor: HitObject; anchorStart: Vec2; originals: Map<number, HitObject>; moved: boolean }
   | { kind: 'box'; start: Vec2; end: Vec2; additive: boolean }
   | { kind: 'point'; slider: Slider; index: number; moved: boolean }
+  /** A selection box handle; pivot is where rotation turns around, objs the selection and originals their copies. */
+  | { kind: 'transform'; handle: Handle; start: Vec2; box: Box; pivot: Vec2; objs: HitObject[]; originals: Map<number, HitObject>; moved: boolean }
   /** A desktop placement drag: the slider or spinner is in `editor.placing`, `from` is where the pointer went down. */
   | { kind: 'place'; from: Vec2; moved: boolean };
 
@@ -204,6 +207,8 @@ export class StdPlayfield {
     if (this.hoverSlider && this.hoverSlider !== sel) this.drawControlPoints(ctx, v, this.hoverSlider, 0.6);
 
     this.drawPlacement(ctx, v, t, r);
+    const handles = this.transformHandles(v, t);
+    if (handles) drawTransformBox(ctx, handles);
 
     if (this.drag?.kind === 'box') {
       const a = toScreen(v, this.drag.start);
@@ -539,6 +544,36 @@ export class StdPlayfield {
     return -1;
   }
 
+  /**
+   * The selection box's handles (transformHandles.ts): with the select tool, nothing being placed or dragged, and some of
+   * the selection on screen. Bigger and further out for a fingertip.
+   */
+  private transformHandles(v: View, t: number): Handle[] | null {
+    if (editor.tool !== 'select' || editor.placing || editor.locked || (this.drag && this.drag.kind !== 'transform')) return null;
+    const sel = editor.selectedObjects;
+    if (!sel.some((o) => this.objectAlpha(o, t) > 0.05)) return null;
+    const b = selectionBox(sel);
+    const touch = touchedRecently();
+    return b && boxHandles(b, v, editor.processed.radius * v.scale + (touch ? 10 : 6), touch ? 48 : 24);
+  }
+
+  private hitHandle(p: Vec2, v: View): Handle | null {
+    const s = toScreen(v, p);
+    const tol = touchedRecently() ? 20 : 8;
+    return this.transformHandles(v, music.time)?.find((h) => Math.abs(h.x - s.x) <= tol && Math.abs(h.y - s.y) <= tol) ?? null;
+  }
+
+  /** One undo step per handle drag; each move redoes the transform from the objects as they were when it began. */
+  private startTransform(handle: Handle, p: Vec2) {
+    const objs = editor.selectedObjects.filter((o) => o.kind !== 'spinner');
+    const box = selectionBox(objs);
+    if (!box) return;
+    // Rotation turns around the Rotate dialog's "selection" pivot: the average of the heads and slider tails.
+    const pivot = editor.rotationCentre();
+    editor.beginChange();
+    this.drag = { kind: 'transform', handle, start: p, box, pivot, objs, originals: new Map(objs.map((o) => [o.id, structuredClone(o)])), moved: false };
+  }
+
   // ------------------------------------------------------------------ interaction
 
   pointerDown(p: Vec2, button: number, v: View, touchDrag = false) {
@@ -584,6 +619,11 @@ export class StdPlayfield {
         return;
       }
       if (this.mods.ctrl && this.insertControlPoint(sel, p)) return;
+    }
+    const handle = this.hitHandle(p, v);
+    if (handle) {
+      this.startTransform(handle, p);
+      return;
     }
     // A point of the hovered slider can be dragged straight away.
     const hov = this.hoverSlider;
@@ -649,11 +689,15 @@ export class StdPlayfield {
       for (const o of editor.bm.hitObjects) {
         const orig = d.originals.get(o.id);
         if (!orig || o.kind === 'spinner') continue;
-        o.x = orig.x;
-        o.y = orig.y;
-        if (o.kind === 'slider' && orig.kind === 'slider') o.points = orig.points.map((q) => ({ ...q }));
+        restorePosition(o, orig);
         translateObject(o, dx, dy);
       }
+      editor.touch();
+    } else if (d.kind === 'transform') {
+      const fn = d.handle.rotate ? rotateTransform(d.pivot, d.start, p, this.mods.shift) : scaleTransform(d.box, d.handle, { x: p.x - d.start.x, y: p.y - d.start.y });
+      for (const o of d.objs) restorePosition(o, d.originals.get(o.id)!);
+      transformObjects(d.objs, fn);
+      d.moved = true;
       editor.touch();
     } else if (d.kind === 'point') {
       const s = d.slider;
@@ -696,7 +740,7 @@ export class StdPlayfield {
       }
       return;
     }
-    if (d.kind === 'move' || d.kind === 'point') {
+    if (d.kind === 'move' || d.kind === 'point' || d.kind === 'transform') {
       if (d.moved) editor.endChange();
       else editor.cancelChange();
     }
@@ -976,6 +1020,41 @@ export class StdPlayfield {
       s.length = getSliderPath({ ...s, length: 0 }).rawLength;
     });
   }
+}
+
+/** Puts `o` back where `orig`, its copy from before the drag, was. */
+function restorePosition(o: HitObject, orig: HitObject) {
+  o.x = orig.x;
+  o.y = orig.y;
+  if (o.kind === 'slider' && orig.kind === 'slider') o.points = orig.points.map((q) => ({ ...q }));
+}
+
+/** The dashed selection box through the scale handles (hs[0] top left, hs[7] bottom right) and the rotate handle on its stem. */
+function drawTransformBox(ctx: CanvasRenderingContext2D, hs: Handle[]) {
+  const size = touchedRecently() ? 14 : 8;
+  const [tl, br, rot] = [hs[0], hs[7], hs[8]];
+  const stem = rot.y < tl.y ? hs[1] : hs[6];
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+  ctx.beginPath();
+  ctx.moveTo(stem.x, stem.y);
+  ctx.lineTo(rot.x, rot.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = '#000';
+  for (const h of hs.slice(0, 8)) {
+    ctx.fillRect(h.x - size / 2, h.y - size / 2, size, size);
+    ctx.strokeRect(h.x - size / 2, h.y - size / 2, size, size);
+  }
+  ctx.beginPath();
+  ctx.arc(rot.x, rot.y, size * 0.65, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {

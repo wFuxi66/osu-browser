@@ -1081,16 +1081,7 @@ class Editor {
   transformSelection(fn: (p: Vec2) => Vec2) {
     const sel = this.selectedObjects;
     if (!sel.length) return;
-    this.commit(() => {
-      for (const o of sel) {
-        if (o.kind === 'spinner') continue;
-        const h = fn({ x: o.x, y: o.y });
-        if (o.kind === 'slider') o.points = o.points.map(fn);
-        o.x = h.x;
-        o.y = h.y;
-      }
-      fitInPlayfield(sel);
-    });
+    this.commit(() => transformObjects(sel, fn));
   }
 
   selectionCentre(): Vec2 {
@@ -1124,13 +1115,7 @@ class Editor {
 
   rotate(degrees: number, pivot: 'playfield' | 'selection') {
     const c = pivot === 'selection' ? this.rotationCentre() : { x: PLAYFIELD_W / 2, y: PLAYFIELD_H / 2 };
-    const r = (degrees * Math.PI) / 180;
-    const cos = Math.cos(r);
-    const sin = Math.sin(r);
-    this.transformSelection((p) => ({
-      x: Math.round(c.x + (p.x - c.x) * cos - (p.y - c.y) * sin),
-      y: Math.round(c.y + (p.x - c.x) * sin + (p.y - c.y) * cos),
-    }));
+    this.transformSelection(rotateAbout(c, (degrees * Math.PI) / 180));
   }
 
   scale(factor: number, pivot: 'playfield' | 'selection', axes: { x: boolean; y: boolean }) {
@@ -1340,8 +1325,30 @@ export function translateObject(o: HitObject, dx: number, dy: number) {
   if (o.kind === 'slider') o.points = o.points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
 }
 
+/** A rotation by `radians` around `c`, rounded to whole osu!px, for transformObjects. */
+export function rotateAbout(c: Vec2, radians: number): (p: Vec2) => Vec2 {
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return (p) => ({
+    x: Math.round(c.x + (p.x - c.x) * cos - (p.y - c.y) * sin),
+    y: Math.round(c.y + (p.x - c.x) * sin + (p.y - c.y) * cos),
+  });
+}
+
+/** Moves every head and slider control point of `objs` through `fn` (slider lengths are kept), then back into the playfield. */
+export function transformObjects(objs: HitObject[], fn: (p: Vec2) => Vec2) {
+  for (const o of objs) {
+    if (o.kind === 'spinner') continue;
+    const h = fn({ x: o.x, y: o.y });
+    if (o.kind === 'slider') o.points = o.points.map(fn);
+    o.x = h.x;
+    o.y = h.y;
+  }
+  fitInPlayfield(objs);
+}
+
 /** Box around what has to stay in the playfield: every head, plus slider tails (osu!lazer's selection bounds). */
-function playfieldBounds(objs: Iterable<HitObject>) {
+export function playfieldBounds(objs: Iterable<HitObject>) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const o of objs) {
     if (o.kind === 'spinner') continue;

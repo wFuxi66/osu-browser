@@ -3,8 +3,9 @@ import { music } from '../../audio/music';
 import { waveformFor, WAVEFORM_BUCKET_MS } from '../../audio/waveform';
 import { comboColourIndex } from '../../osu/processing';
 import { objectEndTime, sliderSpanDuration, snapTime, tickColour, tickDivisorOf } from '../../osu/timing';
-import type { HitObject, Rgb, TimingPoint } from '../../osu/types';
+import { SAMPLE_SET_NAMES, type HitObject, type Rgb, type SampleSet, type TimingPoint } from '../../osu/types';
 import { comboColours, skins } from '../../skin/skin';
+import { breakRoom, MIN_BREAK } from '../breaks';
 import { onFrame, redrawNext } from '../playback';
 import { drawHitCircle, rgba, shade } from '../render/draw';
 import { editor, shiftObjectTime, snapSliderLength } from '../store';
@@ -21,6 +22,8 @@ type Drag =
   // `base` is the selection the box adds to; `toggle` is the object a long press toggles if the finger doesn't move.
   | { kind: 'box'; t0: number; t1: number; base: number[]; x0?: number; toggle?: number }
   | { kind: 'scrub' }
+  // A break's start or end edge, kept between `from` and `to` (the surrounding objects and breaks).
+  | { kind: 'break'; index: number; edge: 'start' | 'end'; from: number; to: number; moved: boolean }
   | { kind: 'pan'; x0: number; t0: number; samples: { x: number; t: number }[] };
 
 /** How fast a flung timeline slows down (ms time constant), and the release speed (px/ms) below which it doesn't fling. */
@@ -101,6 +104,40 @@ export function Timeline() {
       return best;
     };
 
+    /** The break edge within reach of `x`, if any. */
+    const breakEdgeAt = (x: number) => {
+      const t = music.time;
+      const ppm = pxPerMs();
+      let best: { index: number; edge: 'start' | 'end' } | null = null;
+      let bestD = touchedRecently() ? 14 : 5;
+      editor.bm.events.breaks.forEach((br, index) => {
+        for (const edge of ['start', 'end'] as const) {
+          const d = Math.abs(x - (w / 2 + (br[edge] - t) * ppm));
+          if (d > bestD) continue;
+          bestD = d;
+          best = { index, edge };
+        }
+      });
+      return best as { index: number; edge: 'start' | 'end' } | null;
+    };
+
+    /** Starts dragging the break edge under `x`, like stable; an object in its row wins on a mouse. Returns whether it did. */
+    const grabBreak = (x: number, y: number) => {
+      if (editor.screen !== 'compose') return false;
+      const at = breakEdgeAt(x);
+      if (!at || (!touchedRecently() && Math.abs(y - h * OBJ_Y) <= h * OBJ_R && hitTest(x, y))) return false;
+      const bm = editor.bm;
+      const brs = bm.events.breaks;
+      const br = brs[at.index];
+      const room = breakRoom(bm, at.edge === 'start' ? br.end : br.start);
+      if (!room) return false;
+      const from = Math.max(0, room.from, brs[at.index - 1]?.end ?? 0);
+      const to = Math.min(room.to, brs[at.index + 1]?.start ?? Infinity, music.duration || Infinity);
+      editor.beginChange();
+      dragRef.current = { kind: 'break', ...at, from, to, moved: false };
+      return true;
+    };
+
     const modsOf = (e: PointerEvent): Mods => {
       const t = touchMods.get();
       return { ctrl: e.ctrlKey || e.metaKey || t.ctrl, shift: e.shiftKey || t.shift };
@@ -112,6 +149,7 @@ export function Timeline() {
       if (e.button === 0) canvas.setPointerCapture(e.pointerId);
       const { x, y } = local(e);
       if (editor.screen === 'compose') editor.leavePlacement(true);
+      if (e.button === 0 && grabBreak(x, y)) return;
       pressAt(x, y, e.button, modsOf(e));
     };
 
@@ -125,6 +163,12 @@ export function Timeline() {
       }
       if (button === 2) {
         if (hit) editor.deleteObject(hit.obj.id);
+        else {
+          // Right-click on a break removes it.
+          const t = timeAt(x);
+          const i = editor.bm.events.breaks.findIndex((br) => t >= br.start && t <= br.end);
+          if (i >= 0) editor.commit((b) => b.events.breaks.splice(i, 1));
+        }
         return;
       }
       if (button !== 0) return;
@@ -159,7 +203,9 @@ export function Timeline() {
 
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
-      dragTo(local(e).x, modsOf(e).shift);
+      const { x } = local(e);
+      if (!dragRef.current) canvas.style.cursor = editor.screen === 'compose' && breakEdgeAt(x) ? 'ew-resize' : '';
+      dragTo(x, modsOf(e).shift);
     };
 
     const dragTo = (x: number, shift: boolean) => {
@@ -174,6 +220,13 @@ export function Timeline() {
         d.samples.push({ x, t: now });
         while (d.samples.length > 2 && now - d.samples[0].t > 100) d.samples.shift();
         music.seek(Math.round(Math.max(0, d.t0 - (x - d.x0) / pxPerMs())));
+      } else if (d.kind === 'break') {
+        const br = bm.events.breaks[d.index];
+        const t = Math.min(Math.max(snap(raw), d.from), d.to);
+        if (d.edge === 'start') br.start = Math.ceil(Math.min(t, br.end));
+        else br.end = Math.floor(Math.max(t, br.start));
+        d.moved = true;
+        editor.touch();
       } else if (d.kind === 'scrub') {
         // Seeking already happened on press; moving the strip under the cursor would run away.
       } else if (d.kind === 'box') {
@@ -234,7 +287,13 @@ export function Timeline() {
       const d = dragRef.current;
       dragRef.current = null;
       if (!d) return;
-      if (d.kind === 'move' || d.kind === 'end') {
+      if (d.kind === 'break') {
+        const brs = editor.bm.events.breaks;
+        // A break dragged shorter than stable's minimum (e.g. one edge onto the other) is removed.
+        if (d.moved && brs[d.index].end - brs[d.index].start < MIN_BREAK) brs.splice(d.index, 1);
+        if (d.moved) editor.endChange();
+        else editor.cancelChange();
+      } else if (d.kind === 'move' || d.kind === 'end') {
         if (d.moved) editor.endChange();
         else editor.cancelChange();
       } else if (d.kind === 'box' && d.toggle !== undefined) {
@@ -314,6 +373,7 @@ export function Timeline() {
         } else if (kind === 'drag') {
           const grab = timing ? null : hitTest(x, y, (o) => editor.selection.has(o.id));
           if (grab) pressAt(x, y, 0, m, grab);
+          else if (grabBreak(x, y)) return;
           else dragRef.current = { kind: 'pan', x0: x, t0: music.time, samples: [{ x, t: performance.now() }] };
         } else pressAt(x, y, 0, m);
       },
@@ -382,20 +442,29 @@ function drawTimeline(ctx: CanvasRenderingContext2D, w: number, h: number, t: nu
   const timingView = editor.screen === 'timing';
   ctx.clearRect(0, 0, w, h);
 
-  // Kiai and break shading
+  // Kiai and break shading; a run of kiai points is one section.
   const tps = bm.timingPoints;
+  ctx.fillStyle = 'rgba(255,140,0,0.12)';
   for (let i = 0; i < tps.length; i++) {
     if (!tps[i].kiai) continue;
-    const next = tps.slice(i + 1).find((p) => !p.kiai);
+    let j = i + 1;
+    while (j < tps.length && tps[j].kiai) j++;
     const a = X(tps[i].time);
-    const b = X(next ? next.time : music.duration || tEnd);
-    ctx.fillStyle = 'rgba(255,140,0,0.12)';
+    ctx.fillRect(a, 0, X(j < tps.length ? tps[j].time : music.duration || tEnd) - a, h);
+    i = j;
+  }
+  bm.events.breaks.forEach((br, i) => {
+    const a = X(br.start);
+    const b = X(br.end);
+    // Red while a dragged break is too short to keep.
+    ctx.fillStyle = drag?.kind === 'break' && drag.index === i && br.end - br.start < MIN_BREAK ? 'rgba(255,70,70,0.18)' : 'rgba(255,255,255,0.08)';
     ctx.fillRect(a, 0, b - a, h);
-  }
-  for (const br of bm.events.breaks) {
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    ctx.fillRect(X(br.start), 0, X(br.end) - X(br.start), h);
-  }
+    if (timingView) return;
+    // Its edges, which drag.
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(a - 1, 0, 2, h);
+    ctx.fillRect(b - 1, 0, 2, h);
+  });
 
   if (editor.prefs.showWaveform && music.blob) drawWaveform(ctx, w, h, tStart, ppm);
 
@@ -418,7 +487,7 @@ function drawTimeline(ctx: CanvasRenderingContext2D, w: number, h: number, t: nu
       const x = X(red.time + k * step);
       const kk = ((k % perBar) + perBar) % perBar;
       const d = tickDivisorOf(kk, divisor);
-      const isBar = kk === 0;
+      const isBar = kk === 0 && !(k === 0 && red.omitFirstBarLine);
       const len = isBar ? h * 0.3 : d === 1 ? h * 0.22 : d === 2 ? h * 0.16 : h * 0.11;
       ctx.strokeStyle = tickColour(d);
       ctx.lineWidth = isBar ? 2 : 1.25;
@@ -458,6 +527,11 @@ function drawTimeline(ctx: CanvasRenderingContext2D, w: number, h: number, t: nu
     ctx.lineTo(x + 5, h * 0.45);
     ctx.lineTo(x, h * 0.45 + 6);
     ctx.fill();
+  }
+
+  if (bm.general.previewTime >= 0) {
+    ctx.fillStyle = '#ffd400';
+    ctx.fillRect(X(bm.general.previewTime) - 1, 0, 2, h);
   }
 
   if (!timingView) drawObjects(ctx, h, t, tStart, tEnd, X);
@@ -507,6 +581,22 @@ function drawObjects(ctx: CanvasRenderingContext2D, h: number, t: number, tStart
     ctx.fill();
   };
   // Like stable, osu!standard circles in the timeline use the skin (hitcircle + overlay + number) when one is chosen.
+  /** An edge's additions as letters under it, and its sample sets (normal:addition, when not auto) above it. */
+  const sounds = (x: number, add: number, normal: SampleSet, addition: SampleSet) => {
+    if (bm.general.mode === 1) return;
+    const letters = `${add & 2 ? 'W' : ''}${add & 4 ? 'F' : ''}${add & 8 ? 'C' : ''}`;
+    const set = (s: SampleSet) => (s ? SAMPLE_SET_NAMES[s][0].toUpperCase() : '');
+    const sets = normal || addition ? `${set(normal)}${addition ? `:${set(addition)}` : ''}` : '';
+    if (!letters && !sets) return;
+    ctx.font = `700 ${Math.round(h * 0.13)}px Ubuntu, "Segoe UI", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.textBaseline = 'top';
+    if (letters) ctx.fillText(letters, x, cy + r + 1);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.textBaseline = 'bottom';
+    if (sets) ctx.fillText(sets, x, cy - r - 1);
+  };
   const skinned = bm.general.mode === 0 && editor.prefs.skinnedTimeline && !!skins.current?.get('hitcircle');
   /** A circle on the timeline: skinned, or a shaded disc with a white ring; `highlight` rings it in that colour. */
   const circle = (x: number, rad: number, c: Rgb, label: string | null, highlight: string | null) => {
@@ -576,16 +666,15 @@ function drawObjects(ctx: CanvasRenderingContext2D, h: number, t: number, tStart
         ctx.shadowBlur = 0;
       }
     }
-    // Hitsound additions as small letters under the object
-    const add = o.kind === 'slider' ? o.edgeSounds[0] ?? o.hitSound : o.hitSound;
-    const letters = `${add & 2 ? 'W' : ''}${add & 4 ? 'F' : ''}${add & 8 ? 'C' : ''}`;
-    if (letters && bm.general.mode !== 1) {
-      ctx.fillStyle = '#fff';
-      ctx.font = `700 ${Math.round(h * 0.13)}px Ubuntu, "Segoe UI", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillText(letters, x0, cy + r + 1);
-    }
+    // Hitsounds on the head, and on each repeat and the tail when they are far enough apart to read.
+    if (o.kind === 'slider') {
+      const span = sliderSpanDuration(bm, o);
+      const edges = X(o.time + span) - x0 >= h * 0.6 ? o.slides : 0;
+      for (let s = 0; s <= edges; s++) {
+        const es = o.edgeSets[s] ?? { normal: o.sample.normalSet, addition: o.sample.additionSet };
+        sounds(X(o.time + span * s), o.edgeSounds[s] ?? o.hitSound, es.normal, es.addition);
+      }
+    } else sounds(x0, o.hitSound, o.sample.normalSet, o.sample.additionSet);
   }
 }
 

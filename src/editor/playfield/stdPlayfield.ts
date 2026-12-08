@@ -207,6 +207,9 @@ export class StdPlayfield {
     if (this.hoverSlider && this.hoverSlider !== sel) this.drawControlPoints(ctx, v, this.hoverSlider, 0.6);
 
     this.drawPlacement(ctx, v, t, r);
+    // Moving objects with distance snap on: the circle the grabbed one snaps to, around the object before it.
+    const d = this.drag;
+    if (d?.kind === 'move' && d.moved && distanceSnapActive(this.mods)) drawDistanceGuide(ctx, v, distanceSnapCentre(d.anchor.time, new Set(d.originals.keys())));
     const handles = this.transformHandles(v, t);
     if (handles) drawTransformBox(ctx, handles);
 
@@ -398,20 +401,7 @@ export class StdPlayfield {
     const firstPoint = !placing;
     const pos = !this.hover ? null : firstPoint ? this.snapHead(this.hover, time) : this.snapNonHead(this.hover);
 
-    if (pos && firstPoint && distanceSnapActive(this.mods) && (tool === 'circle' || tool === 'slider')) {
-      const ds = distanceSnapCentre(time);
-      if (ds) {
-        const c = toScreen(v, ds.centre);
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-        ctx.setLineDash([6, 6]);
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, ds.radius * v.scale, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
+    if (pos && firstPoint && distanceSnapActive(this.mods) && (tool === 'circle' || tool === 'slider')) drawDistanceGuide(ctx, v, distanceSnapCentre(time));
 
     if (tool === 'circle' && pos) {
       const s = toScreen(v, pos);
@@ -1020,6 +1010,20 @@ export class StdPlayfield {
       s.length = getSliderPath({ ...s, length: 0 }).rawLength;
     });
   }
+}
+
+/** Distance snap's dashed circle: where an object at that time snaps to around the previous one. */
+function drawDistanceGuide(ctx: CanvasRenderingContext2D, v: View, ds: { centre: Vec2; radius: number } | null) {
+  if (!ds) return;
+  const c = toScreen(v, ds.centre);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.setLineDash([6, 6]);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, ds.radius * v.scale, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** Puts `o` back where `orig`, its copy from before the drag, was. */

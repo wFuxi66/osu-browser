@@ -325,7 +325,8 @@ function ComposeRight() {
       <Toggle on={s.clap} onClick={() => ed.toggleAddition(8)} top="Clap" icon={<ClapIcon />} title="Clap (R)" />
       {mode === 0 && <Toggle on={ed.prefs.gridSnap} onClick={() => { ed.setPrefs({ gridSnap: !ed.prefs.gridSnap }); }} top="Grid" bottom={phone ? undefined : 'Snap'} icon={<GridSnapIcon />} title="Grid Snap (T, hold Shift to toggle)" />}
       {(mode === 0 || mode === 2) && <Toggle on={ed.prefs.distanceSnap} onClick={() => { ed.setPrefs({ distanceSnap: !ed.prefs.distanceSnap }); }} top={phone ? ds : 'Distance'} bottom={phone ? undefined : touch ? ds : 'Snap'} icon={<DistanceSnapIcon />} title={`Distance Snap (Y, hold Alt to toggle) · ${fmt(ed.bm.editor.distanceSpacing, 2)}x (Alt + wheel)`} />}
-      <Toggle on={ed.locked} onClick={() => { ed.locked = !ed.locked; ed.emit(); }} top="Lock" bottom={phone ? undefined : 'Notes'} icon={<LockIcon />} title="Lock Notes (L)" />
+      {/* Phone: Lock Notes moves to the touch bar's "…" sheet, so the other toggles get finger-sized. */}
+      {!phone && <Toggle on={ed.locked} onClick={() => { ed.locked = !ed.locked; ed.emit(); }} top="Lock" bottom="Notes" icon={<LockIcon />} title="Lock Notes (L)" />}
     </div>
   );
 }

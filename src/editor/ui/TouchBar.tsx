@@ -4,7 +4,7 @@ import { beatLengthAt, redLineAt } from '../../osu/timing';
 import { onFrame } from '../playback';
 import { runAction } from '../shortcuts';
 import { editor, useEditor } from '../store';
-import { touchMods, useTouch, useTouchMods, type TouchMods } from '../../ui/touch';
+import { touchMods, usePhone, useTouch, useTouchMods, type TouchMods } from '../../ui/touch';
 import { PauseIcon, PlayIcon } from './icons';
 import { nodeMenu } from '../playfield/stdPlayfield';
 import { closeObjectMenu, objectMenu } from '../playfield/objectMenu';
@@ -200,6 +200,7 @@ type Btn = { label: string; run: () => void; disabled?: boolean; accent?: boolea
 function ContextBar() {
   const ed = useEditor();
   const mods = useTouchMods();
+  const phone = usePhone();
   const [more, setMore] = useState(false);
   const act = (a: string) => () => runAction(a);
   const hasSel = ed.hasProject && ed.selection.size > 0;
@@ -278,6 +279,11 @@ function ContextBar() {
                 {l}
               </button>
             ))}
+            {phone && (
+              <button className={ed.locked ? 'on' : ''} onClick={act('lock')}>
+                Lock notes
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -293,7 +299,7 @@ function ContextBar() {
           </button>
         ))}
         {mode !== 'placing' && (
-          <button className={more || mods.shift || mods.ctrl || mods.alt ? 'on' : ''} onClick={() => setMore(!more)}>
+          <button className={more || mods.shift || mods.ctrl || mods.alt || (phone && ed.locked) ? 'on' : ''} onClick={() => setMore(!more)}>
             …
           </button>
         )}
@@ -315,6 +321,19 @@ function NodeMenuPopup() {
           Delete node
         </button>
       )}
+    </div>
+  );
+}
+
+/** Timing screen on touch: sticky Shift and Ctrl for the arrows' bigger and finer steps (held keys on desktop). */
+export function StepMods() {
+  const touch = useTouch();
+  const mods = useTouchMods();
+  if (!touch) return null;
+  return (
+    <div className="tm-mods">
+      <button className={mods.shift ? 'on' : ''} onClick={() => touchMods.toggle('shift')}>Big steps</button>
+      <button className={mods.ctrl ? 'on' : ''} onClick={() => touchMods.toggle('ctrl')}>Fine steps</button>
     </div>
   );
 }

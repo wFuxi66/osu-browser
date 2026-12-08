@@ -196,8 +196,8 @@
 .ed-ctx button.danger { background: rgba(170,40,50,0.85); color: #fff; }
 .ed-ctx button.on { background: #f07896; color: #fff; }
 .ed-ctx-more { display: grid; grid-template-columns: repeat(2, auto); gap: 6px; padding: 6px; border-radius: 12px; background: rgba(0,0,0,0.85); }
-.ed-ctx-mods { grid-column: 1 / 3; display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.12); }
-.ed-ctx-mods button { min-width: 0; flex: 1; }
+.ed-ctx-mods { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.12); }
+.ed-ctx-mods button { min-width: 0; flex: 1 1 auto; }
 
 /* Touch screens: controls that shrink to a few pixels on a phone get a finger-sized minimum. */
 [data-touch] .wm-title { padding: 0 12px; }
@@ -206,15 +206,16 @@
    scrolling list would be clipped by it). */
 [data-touch] .wm-list:not(.sub) { max-height: calc(100dvh - 30px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 [data-touch] .wm-list.sub { position: static; flex-basis: 100%; min-width: 0; margin: 0 0 4px 22px; padding: 0; border: none; border-left: 2px solid #99d1ff; box-shadow: none; background: #fafafa; }
-[data-touch] .ed-transport button { min-width: 30px; height: max(30px, calc(var(--u) * 26)); justify-content: center; }
-[data-touch] .ed-divisor-track { height: 28px; margin-top: calc(var(--u) * 7 - 14px); }
+[data-touch] .ed-transport button { min-width: 40px; height: max(40px, calc(var(--u) * 26)); justify-content: center; }
+[data-touch] .ed-divisor-track { height: 40px; margin-top: calc(var(--u) * 7 - 20px); }
+[data-touch] .ed-divisor-knob { width: max(calc(var(--u) * 13), 18px); height: max(calc(var(--u) * 13), 18px); }
 [data-touch] .ed-rate button { min-width: 30px; }
-[data-touch] .ed-sample select { height: max(28px, calc(var(--u) * 22)); }
+[data-touch] .ed-sample select { height: max(40px, calc(var(--u) * 22)); }
 /* Touch: the side columns start right under the taller top bar so they still clear the bottom one. */
 [data-touch] .ed-left, [data-touch] .ed-right, [data-touch] .ed-thumb-left { top: calc(var(--top-h) + 4px); }
 [data-touch] .ed-left, [data-touch] .ed-right { max-height: calc(100% - var(--top-h) - var(--bottom-h) - 8px); overflow-y: auto; scrollbar-width: none; }
 [data-touch] .ed-top { grid-template-columns: max(calc(var(--u) * 31), 30px) minmax(0, 1fr) calc(var(--u) * 318); }
-[data-touch] .ed-zoom button { width: 24px; height: 24px; }
+[data-touch] .ed-zoom button { width: 32px; height: 32px; }
 [data-touch] .ed-time-value { font-size: max(calc(var(--u) * 17), 13px); }
 [data-touch] .ed-time-pct { font-size: max(calc(var(--u) * 15), 11px); }
 [data-touch] .ed-time { width: max(calc(var(--u) * 176), 120px); }
@@ -222,7 +223,7 @@
 [data-touch] .ed-test .tico { width: 22px; }
 [data-touch] .ed-transport button { font-size: 13px; }
 [data-touch] .ed-rate-label { display: none; }
-[data-touch] .ed-rate button { min-height: 30px; font-size: 12px; padding-bottom: 4px; }
+[data-touch] .ed-rate button { min-height: 40px; font-size: 12px; padding-bottom: 4px; }
 /* Touch: the song progress bar also takes a finger landing just above it (SongProgress listens on .ed-progress). */
 [data-touch] .ed-progress::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 10px; }
 /* Touch: keep the bars and columns clear of the notch and the home bar. The stage's padding moves none of its
@@ -234,19 +235,44 @@
 [data-touch] .ed-right { right: var(--sa-r); }
 [data-touch] .ed-thumb-left { left: calc(var(--u) * 84 + 10px + var(--sa-l)); }
 [data-touch] .ed-ctx { right: calc(var(--u) * 76 + 10px + var(--sa-r)); }
+/* Touch: the timing panel's controls get finger-sized, and the panel fits between the bars, scrolling if it must. */
+[data-touch] .tm-panel { top: calc(var(--top-h) + 6px); width: min(calc(100% - 24px), max(calc(var(--u) * 640), 520px)); height: auto; max-height: calc(100% - var(--top-h) - var(--bottom-h) - 12px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 12px 16px; }
+[data-touch] .tm-grid { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 6px; column-gap: 10px; }
+[data-touch] .tm-label { font-size: max(calc(var(--u) * 18.5), 14px); }
+[data-touch] .tm-note, [data-touch] .tm-empty { font-size: max(calc(var(--u) * 17), 12px); }
+[data-touch] .tm-spin { height: 44px; }
+[data-touch] .tm-spin button { width: 40px; height: 40px; font-size: 22px; }
+[data-touch] .tm-spin-value, [data-touch] .tm-spin input { font-size: 15px; }
+[data-touch] .tm-setup { width: auto; height: auto; min-height: 44px; padding: 4px 12px; font-size: max(calc(var(--u) * 20), 13px); }
+[data-touch] .tm-check { min-height: 40px; font-size: max(calc(var(--u) * 19), 13px); }
+[data-touch] .tm-dot { width: 18px; height: 18px; }
+[data-touch] .tm-gap { height: 6px; }
+.tm-mods { display: flex; gap: 6px; margin-top: 10px; }
+.tm-mods button { flex: 1; height: 40px; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; background: rgba(30,30,36,0.8); color: #fff; font-size: 13px; }
+.tm-mods button.on, .tm-mods button.on:hover:not(:disabled) { background: #f07896; border-color: #f07896; }
+/* Touch: the design screen's options, keyframe and layer buttons are a few pixels tall on a phone. */
+[data-touch] .dz-left { pointer-events: auto; max-height: calc(100% - var(--top-h) - var(--bottom-h) - 30px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+[data-touch] .dz-head { font-size: max(calc(var(--u) * 14), 11px); }
+[data-touch] .dz-opt { height: 40px; font-size: max(calc(var(--u) * 15), 13px); }
+[data-touch] .dz-dot { width: 12px; height: 12px; }
+[data-touch] .dz-keyframes button { width: 40px; height: 40px; font-size: 16px; }
+[data-touch] .dz-order button, [data-touch] .dz-kf-label { font-size: 13px; }
+[data-touch] .dz-layers button { min-height: 36px; font-size: 13px; }
+[data-touch] .dz-bg-btn { height: max(calc(var(--u) * 30), 40px); font-size: max(calc(var(--u) * 17), 13px); }
+[data-touch] .dz-library-btn { min-width: 60px; min-height: 44px; font-size: max(calc(var(--u) * 21), 13px); }
 
 /* ------------------------------------------------------------------ phone layout
    A phone held sideways is wide but short, and stable's stacked bars would leave the playfield a strip. The menu
    strip and the tabs fold into the ☰ corner button, the bottom bar keeps only time, progress, play, test and speed,
    and the tools, the hitsound toggles and the touch controls stand in columns at the sides. The playfield takes all
    the room between them: Playfield reads --side-l / --side-r, so keep them equal to the columns' widths. */
-[data-phone] .ed-stage { --u: calc(100dvh / 768); --tabs-h: 0px; --top-h: 58px; --bottom-h: calc(34px + var(--sa-b, 0px)); --side-l: 130px; --side-r: 216px; }
+[data-phone] .ed-stage { --u: calc(100dvh / 768); --tabs-h: 0px; --top-h: 58px; --bottom-h: calc(40px + var(--sa-b, 0px)); --side-l: 130px; --side-r: 216px; }
 [data-phone] .ed-top { z-index: 7; grid-template-columns: 48px minmax(0, 1fr) 200px; grid-template-rows: 0 minmax(0, 1fr); }
 [data-phone] .ed-divisor-label { left: 8px; top: 6px; font-size: 11px; }
 [data-phone] .ed-divisor-value { right: 62px; top: 5px; font-size: 12px; }
-[data-phone] .ed-divisor-track { left: 12px; width: 120px; top: 22px; height: 30px; margin-top: 0; }
+[data-phone] .ed-divisor-track { left: 12px; width: 120px; top: 18px; height: 40px; margin-top: 0; }
 [data-phone] .ed-divisor-track::before, [data-phone] .ed-divisor-fill { height: 2px; }
-[data-phone] .ed-divisor-knob { width: 14px; height: 14px; border-width: 2px; }
+[data-phone] .ed-divisor-knob { width: 18px; height: 18px; border-width: 2px; }
 [data-phone] .ed-insert-break { left: auto; right: 6px; top: 6px; width: 50px; height: 46px; font-size: 12px; line-height: 1.1; border-radius: 6px; }
 
 .ed-phone-menu { grid-column: 1; grid-row: 2; position: relative; display: flex; }
@@ -269,9 +295,10 @@
 
 /* Left: samplesets and tools, then the thumb column (auto-advance, loop, jog, play). */
 [data-phone] .ed-left { top: calc(var(--top-h) + 4px); bottom: calc(var(--bottom-h) + 4px); width: 60px; display: flex; flex-direction: column; }
-[data-phone] .ed-sample { margin-bottom: 3px; }
-[data-phone] .ed-sample-label { font-size: 10px; padding-left: 4px; }
-[data-phone] .ed-sample select { width: 60px; height: 26px; font-size: 12px; padding-left: 4px; background-position: right 4px center; background-size: 9px auto; border-radius: 0 6px 6px 0; }
+/* The sampleset label sits inside its select, so the pair is one 40px target no taller than before. */
+[data-phone] .ed-sample { position: relative; margin-bottom: 3px; }
+[data-phone] .ed-sample-label { position: absolute; top: 3px; font-size: 10px; padding-left: 4px; pointer-events: none; opacity: 0.75; }
+[data-phone] .ed-sample select { width: 60px; height: 40px; font-size: 12px; padding: 12px 0 0 4px; background-position: right 4px center; background-size: 9px auto; border-radius: 0 6px 6px 0; }
 [data-phone] .ed-tools { flex: 1; min-height: 0; margin-top: 6px; gap: 4px; }
 [data-phone] .ed-tool { flex: 1 1 0; width: 60px; height: auto; min-height: 34px; max-height: 64px; padding: 0; gap: 2px; font-size: 11px; border-radius: 0 8px 8px 0; }
 [data-phone] .ed-tool .ico { width: 24px; height: 24px; }
@@ -280,8 +307,8 @@
 [data-phone] .ed-thumb-play { width: 52px; height: 52px; align-self: center; }
 
 /* Right: hitsound and snap toggles at the edge, the context buttons beside them, the position readout above. */
-[data-phone] .ed-right { top: calc(var(--top-h) + 4px); bottom: calc(var(--bottom-h) + 4px); width: 58px; gap: 3px; }
-[data-phone] .ed-toggle { flex: 1 1 0; height: auto; min-height: 30px; max-height: 60px; gap: 2px; font-size: 10px; border-radius: 8px 0 0 8px; }
+[data-phone] .ed-right { top: calc(var(--top-h) + 4px); bottom: calc(var(--bottom-h) + 4px); width: 58px; gap: 2px; }
+[data-phone] .ed-toggle { flex: 1 1 0; height: auto; min-height: 34px; max-height: 60px; gap: 2px; font-size: 10px; border-radius: 8px 0 0 8px; }
 [data-phone] .ed-toggle .ico, [data-phone] .ed-toggle.one .ico { width: 20px; height: 20px; }
 [data-phone] .ed-ctx { right: calc(64px + var(--sa-r)); bottom: calc(var(--bottom-h) + 4px); }
 [data-phone] .ed-ctx-bar, [data-phone] .ed-ctx-bar.two { display: grid; grid-template-columns: repeat(2, 70px); gap: 5px; }
@@ -293,5 +320,5 @@
 [data-phone] .ed-time-pct { font-size: 11px; opacity: 0.8; }
 [data-phone] .ed-progress { margin-right: 8px; }
 [data-phone] .ed-transport { gap: 2px; padding-right: 6px; }
-[data-phone] .ed-transport button { min-width: 38px; height: 32px; }
+[data-phone] .ed-transport button { min-width: 44px; height: 40px; }
 [data-phone] .ed-speed { font-size: 12px; }

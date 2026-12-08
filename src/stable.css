@@ -428,6 +428,9 @@
 [data-touch] .win-body { overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 [data-touch] .win-window button { min-height: 32px; }
 [data-touch] .win-window input, [data-touch] .win-window select { min-height: 28px; }
+/* The number boxes' arrows: two finger-sized halves instead of 15 x 11 px. */
+[data-touch] .win-num-arrows { width: 30px; }
+[data-touch] .win-window .win-num-arrows button.win-arrow { min-height: 20px; font-size: 9px; }
 
 /* Skinned song select buttons (src/skin/SkinUi.tsx): the skin's images at their own size, bottom-aligned. */
 .skin-ui { position: relative; display: block; line-height: 0; }

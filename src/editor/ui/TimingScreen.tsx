@@ -5,6 +5,8 @@ import { redLineAt, svAt } from '../../osu/timing';
 import { onFrame } from '../playback';
 import { layoutCode } from '../shortcuts';
 import { editor, useEditor } from '../store';
+import { touchMods } from '../../ui/touch';
+import { StepMods } from './TouchBar';
 
 const TICK_RATES = [0.5, 1, 2, 3, 4, 6, 8];
 
@@ -48,7 +50,8 @@ export function TimingScreen() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const mod = (e: React.MouseEvent, base: number, shift: number, ctrl: number) => (e.ctrlKey ? ctrl : e.shiftKey ? shift : base);
+  // Touch: the sticky Shift/Ctrl from StepMods stand in for the held keys.
+  const mod = (e: React.MouseEvent, base: number, shift: number, ctrl: number) => (e.ctrlKey || touchMods.get().ctrl ? ctrl : e.shiftKey || touchMods.get().shift ? shift : base);
   const bpm = red ? 60000 / red.beatLength : 0;
   const d = bm.difficulty;
 
@@ -98,6 +101,7 @@ export function TimingScreen() {
           />
         </div>
         <SliderPreview />
+        <StepMods />
         {!red && <p className="tm-empty">No timing yet. Play the song and press <b>T</b> (or Tap Here!) on the first downbeat, or add a timing point with <b>Ctrl+P</b>.</p>}
       </div>
     </div>

@@ -555,8 +555,10 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
           </span>
           {gameMode === 3 && <ScrollSpeed />}
           <span>
-            {hitKeys.map((id) => shortcutOf(id, editor.prefs.keybinds) || '?').join(' / ')}
-            {gameMode === 0 ? ' or the mouse buttons' : ''} to hit{hitKeys.some((id) => keysFor(id, editor.prefs.keybinds).includes('Space')) ? '' : ' · Space pauses'} · Esc goes back to the editor
+            {preview ? 'Autoplay preview' : <>
+              {hitKeys.map((id) => shortcutOf(id, editor.prefs.keybinds) || '?').join(' / ')}
+              {gameMode === 0 ? ' or the mouse buttons' : ''} to hit{hitKeys.some((id) => keysFor(id, editor.prefs.keybinds).includes('Space')) ? '' : ' · Space pauses'}
+            </>} · Esc goes back to the editor
           </span>
         </div>
       )}

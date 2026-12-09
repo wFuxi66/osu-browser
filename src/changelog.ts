@@ -2,7 +2,7 @@
 // has that the running one doesn't, so add a line with each change worth telling players about (the build puts
 // this list in the service worker too). Lines are matched by their text: don't reword one that has shipped.
 export const CHANGELOG: string[] = [
-  'The ranking screen's HP graph now shows for plays that never lost health.',
+  "The ranking screen's HP graph now shows for plays that never lost health.",
   "osu!taiko and osu!mania maps are now playable: test them with F5 in the editor or play them from song select, with stable's scoring, local scores, hold notes and F3/F4 mania scroll speed. Keys use stable's defaults and can be rebound in Options; on a phone, tap the drum or the columns.",
   "Editor: File → Open Difficulty → For Reference shows another difficulty of the set faintly behind the one you're editing.",
   "Editor: Compose → Enable live mapping mode (Shift+Tab): while the song plays, Z/X place circles at the cursor on the beat. On a touch screen, tap the playfield.",

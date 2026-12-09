@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { music } from '../../../audio/music';
-import { OkCancel, WinDialog, WinTabs } from '../../../ui/win';
+import { Check, OkCancel, WinDialog, WinTabs } from '../../../ui/win';
 import { runAiMod } from '../../aimod';
 import { ACTIONS, keyLabel, keysFor, type Keybinds } from '../../keybinds';
 import { editor, formatTimestamp, useEditor } from '../../store';
@@ -44,16 +44,18 @@ export function Dialogs() {
   }
 }
 
-const AIMOD_TABS = ['All', 'Problems', 'Warnings', 'Notes'] as const;
+const AIMOD_TABS = ['All', 'Compose', 'Design', 'Timing', 'Meta', 'Mapset'] as const;
 
+// Like stable's, the AiMod window stays open while you map (see .win-modeless) and its list follows each edit.
 function AiModDialog() {
   const ed = useEditor();
   const [tab, setTab] = useState<(typeof AIMOD_TABS)[number]>('All');
-  const issues = useMemo(() => runAiMod(ed.project!, ed.bm), [ed.contentRev, ed.diffIndex]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shown = issues.filter((i) => tab === 'All' || { Problems: 'error', Warnings: 'warning', Notes: 'info' }[tab] === i.severity);
+  const [distanceSnap, setDistanceSnap] = useState(false);
+  const issues = useMemo(() => runAiMod(ed.project!, ed.bm, distanceSnap), [ed.contentRev, ed.diffIndex, distanceSnap, ed.bm.editor.distanceSpacing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = issues.filter((i) => tab === 'All' || i.category === tab);
   const close = () => ed.openDialog(null);
   return (
-    <WinDialog title="AiMod" width={640} onClose={close} footer={<OkCancel okLabel="Close" onOk={close} onCancel={close} />}>
+    <WinDialog title="AiMod" width={640} className="win-modeless" onClose={close} footer={<div className="win-okcancel"><button onClick={close}>Close</button></div>}>
       <WinTabs tabs={AIMOD_TABS} value={tab} onChange={setTab}>
         <div className="win-list" style={{ height: 320 }}>
           <table>
@@ -62,7 +64,7 @@ function AiModDialog() {
               {shown.map((i, k) => (
                 <tr
                   key={k}
-                  onDoubleClick={() => {
+                  onClick={() => {
                     if (i.time !== undefined) music.seek(i.time);
                     if (i.objectIds) editor.select(i.objectIds);
                   }}
@@ -73,11 +75,12 @@ function AiModDialog() {
                   <td style={{ whiteSpace: 'normal' }}>{i.message}</td>
                 </tr>
               ))}
-              {shown.length === 0 && <tr><td colSpan={4}>No problems found.</td></tr>}
+              {shown.length === 0 && <tr><td colSpan={4}>No problems were found in this map!</td></tr>}
             </tbody>
           </table>
         </div>
-        <p className="win-muted">Double click an entry to jump to it.</p>
+        <Check label="Check distance snap" checked={distanceSnap} onChange={setDistanceSnap} />
+        <p className="win-muted">Click an entry to jump to it and select its objects.</p>
       </WinTabs>
     </WinDialog>
   );

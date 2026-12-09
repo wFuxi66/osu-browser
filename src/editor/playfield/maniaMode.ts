@@ -4,6 +4,7 @@ import { redLineAt } from '../../osu/timing';
 import { defaultSample, newObjectId, type HitObject } from '../../osu/types';
 import { editor, maniaColumn, maniaKeys, maniaX } from '../store';
 import { drawBeatLines } from './scrolling';
+import { rightClickObject } from './objectMenu';
 import type { Modifiers } from './snapping';
 import type { PlayfieldMode } from './types';
 
@@ -164,7 +165,7 @@ export class ManiaMode implements PlayfieldMode {
     const t = music.time;
     const hit = this.hitTest(x, y, t);
     if (button === 2) {
-      if (hit) editor.deleteObject(hit.id);
+      if (hit) rightClickObject(hit.id, x, y);
       return;
     }
     if (button !== 0) return;

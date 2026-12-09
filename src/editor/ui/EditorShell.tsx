@@ -47,7 +47,7 @@ export function EditorShell() {
             {phone && <PositionReadout />}
           </>
         )}
-        {ed.screen !== 'design' && !phone && <Tip />}
+        {(ed.screen === 'compose' || (ed.screen === 'timing' && !phone)) && <Tip />}
         <BottomBar />
       </div>
       <Dialogs />
@@ -331,7 +331,8 @@ function ComposeRight() {
       <Toggle on={s.clap} onClick={() => ed.toggleAddition(8)} top="Clap" icon={<ClapIcon />} title="Clap (R)" />
       {mode === 0 && <Toggle on={ed.prefs.gridSnap} onClick={() => { ed.setPrefs({ gridSnap: !ed.prefs.gridSnap }); }} top="Grid" bottom={phone ? undefined : 'Snap'} icon={<GridSnapIcon />} title="Grid Snap (T, hold Shift to toggle)" />}
       {(mode === 0 || mode === 2) && <Toggle on={ed.prefs.distanceSnap} onClick={() => { ed.setPrefs({ distanceSnap: !ed.prefs.distanceSnap }); }} top={phone ? ds : 'Distance'} bottom={phone ? undefined : touch ? ds : 'Snap'} icon={<DistanceSnapIcon />} title={`Distance Snap (Y, hold Alt to toggle) · ${fmt(ed.bm.editor.distanceSpacing, 2)}x (Alt + wheel)`} />}
-      <Toggle on={ed.locked} onClick={() => { ed.locked = !ed.locked; ed.emit(); }} top="Lock" bottom={phone ? undefined : 'Notes'} icon={<LockIcon />} title="Lock Notes (L)" />
+      {/* Phone: Lock Notes moves to the touch bar's "…" sheet, so the other toggles get finger-sized. */}
+      {!phone && <Toggle on={ed.locked} onClick={() => { ed.locked = !ed.locked; ed.emit(); }} top="Lock" bottom="Notes" icon={<LockIcon />} title="Lock Notes (L)" />}
     </div>
   );
 }
@@ -353,13 +354,27 @@ const TIPS = [
   'Drag the end of a slider in the timeline to add or remove repeats.',
 ];
 
+// Touch screens get these instead: the gestures that stand in for the mouse and keys.
+const TOUCH_TIPS = [
+  'Hold an object for its menu: new combo, copy, cut or delete.',
+  'Tap with two fingers to undo, with three to redo.',
+  'Pinch the playfield to change the distance spacing, or the timeline to zoom it.',
+  'Swipe with two fingers to seek. The jog strip steps one beat tick at a time.',
+  'While placing a slider, double tap to make the last node red; +Repeat adds a repeat.',
+  'Tap a node of a selected slider to make it red or delete it. Hold the slider to add a node.',
+  'The … button holds Ctrl (multi-select), Alt (distance snap) and Shift down until you tap them again.',
+  'Nothing saves automatically: save from the File menu, or with the Save button on a phone.',
+  'Every gesture is listed in Help → Show in-game help.',
+];
+
 function Tip() {
+  const tips = useTouch() ? TOUCH_TIPS : TIPS;
   const [i, setI] = useState(() => Math.floor(Math.random() * TIPS.length));
   useEffect(() => {
     const t = setInterval(() => setI((n) => (n + 1) % TIPS.length), 20000);
     return () => clearInterval(t);
   }, []);
-  return <div className="ed-tip" key={i}>{TIPS[i]}</div>;
+  return <div className="ed-tip" key={i}>{tips[i % tips.length]}</div>;
 }
 
 // ------------------------------------------------------------------ bottom bar
@@ -460,6 +475,8 @@ function BottomBar() {
         <div className="ed-transport">
           <button onClick={() => music.toggle()} title={music.playing ? 'Pause' : 'Play'}>{music.playing ? <PauseIcon /> : <PlayIcon />}</button>
           <button className="ed-test" onClick={() => { music.pause(); ed.openDialog('test'); }} title="Test"><TestIcon /> Test</button>
+          {/* One tap to save; lit, with stable's caption star, while there are unsaved changes. */}
+          <button className={`ed-save ${ed.dirty ? 'lit' : ''}`} onClick={() => void ed.save()} title="Save">{ed.dirty ? 'Save*' : 'Saved'}</button>
           <button className={`ed-speed ${i === 3 ? '' : 'lit'}`} onClick={() => ed.setPlaybackRate(rates[(i + rates.length - 1) % rates.length])} title="Playback rate">
             {Math.round(music.rate * 100)}%
           </button>

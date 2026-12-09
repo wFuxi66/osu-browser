@@ -21,6 +21,7 @@ import { comboColours } from '../../skin/skin';
 import { touchedRecently } from '../../ui/touch';
 import { rgba, shade } from '../render/draw';
 import { editor, shiftObjectTime, translateObject } from '../store';
+import { rightClickObject } from './objectMenu';
 import { drawBeatLines } from './scrolling';
 import { distanceSnapActive, expectedDistance, gridSnapActive, type Modifiers } from './snapping';
 import { nodeMenu } from './stdPlayfield';
@@ -419,7 +420,7 @@ export class CatchMode implements PlayfieldMode {
     if (this.streamPointerDown(x, y, button, t)) return;
     const hit = this.hitTest(x, y, t);
     if (button === 2) {
-      if (hit) editor.deleteObject(hit.id);
+      if (hit) rightClickObject(hit.id, x, y);
       return;
     }
     if (button !== 0) return;

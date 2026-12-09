@@ -3,6 +3,7 @@ import { music } from '../../audio/music';
 import { findFile } from '../../project/project';
 import { onFrame, redrawNext } from '../playback';
 import { CatchMode } from '../playfield/catchMode';
+import { closeObjectMenu } from '../playfield/objectMenu';
 import { ManiaMode } from '../playfield/maniaMode';
 import { StdMode } from '../playfield/stdMode';
 import { TaikoMode } from '../playfield/taikoMode';
@@ -115,9 +116,14 @@ export function Playfield() {
       const r = canvas.getBoundingClientRect();
       const top = canvas.parentElement?.querySelector('.ed-top')?.getBoundingClientRect();
       const bottom = canvas.parentElement?.querySelector('.ed-bottom')?.getBoundingClientRect();
-      // Phone layout: the side columns are wide, and the stylesheet says how much of each side they take.
-      const side = (name: string) => parseFloat(getComputedStyle(canvas).getPropertyValue(name)) || 0;
-      bars = { top: top ? top.bottom - r.top : 0, bottom: bottom ? r.bottom - bottom.top : 0, left: side('--side-l'), right: side('--side-r') };
+      // Phone layout: the side columns are wide, and the stylesheet says how much of each side they take, past the
+      // notch (the stage's padding is the safe-area inset).
+      const stage = getComputedStyle(canvas.parentElement ?? canvas);
+      const side = (name: string, inset: string) => {
+        const px = parseFloat(getComputedStyle(canvas).getPropertyValue(name)) || 0;
+        return px && px + (parseFloat(stage.getPropertyValue(inset)) || 0);
+      };
+      bars = { top: top ? top.bottom - r.top : 0, bottom: bottom ? r.bottom - bottom.top : 0, left: side('--side-l', 'padding-left'), right: side('--side-r', 'padding-right') };
       redrawNext();
       mode?.layout(w, h, bars);
     });
@@ -228,7 +234,8 @@ export function Playfield() {
       keyMods = e;
       syncMods(e);
     };
-    // Touch: a long press is the right click, placement tools preview under the finger and place on lift,
+    // Touch: a long press is the right click (on an object, its menu; none while a placement previews), placement
+    // tools preview under the finger and place on lift,
     // a two-finger horizontal swipe seeks like the wheel (swiping left moves forward in time), and a pinch changes
     // distance spacing like Alt + wheel. Placing an object moves the playhead on afterwards (see editor.advanceAfterPlace).
     let swipeSteps = 0;
@@ -248,6 +255,7 @@ export function Playfield() {
       press: (x, y, kind) => {
         if (!editor.hasProject || liveTouch()) return;
         syncMods(keyMods);
+        closeObjectMenu();
         if (kind === 'tap' && editor.leavePlacement(ensureMode().inPlayfield?.(x, lift(y)) === false)) return;
         ensureMode().pointerDown(x, lift(y), kind === 'long' ? 2 : 0, kind === 'drag');
       },

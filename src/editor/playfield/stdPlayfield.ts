@@ -24,6 +24,7 @@ import { sliderFromShape } from '../placement';
 import { clampMoveToPlayfield, editor, PLAYFIELD_H, PLAYFIELD_W, transformObjects, translateObject } from '../store';
 import { touchedRecently } from '../../ui/touch';
 import { shortcutOf } from '../keybinds';
+import { rightClickObject } from './objectMenu';
 import { clampToPlayfield, distanceSnapActive, distanceSnapCentre, gridSnapActive, snapPosition, type Modifiers } from './snapping';
 import { boxHandles, rotateTransform, scaleTransform, selectionBox, type Box, type Handle } from './transformHandles';
 
@@ -906,14 +907,16 @@ export class StdPlayfield {
     if (sel) {
       const idx = this.hitControlPoint(p, v, sel);
       if (idx > 0) {
-        this.deleteControlPoint(sel, idx);
+        // Touch: the node's menu (with Delete) rather than deleting it outright.
+        if (touchedRecently()) this.openNodeMenu(sel, idx);
+        else this.deleteControlPoint(sel, idx);
         return;
       }
       // Touch: a long press on the selected slider's body adds a node (Ctrl+click on desktop).
       if (idx < 0 && touchedRecently() && this.insertControlPoint(sel, p)) return;
     }
     const hit = this.hitTest(p, t);
-    if (hit) editor.deleteObject(hit.id);
+    if (hit) rightClickObject(hit.id, v.ox + p.x * v.scale, v.oy + p.y * v.scale);
   }
 
   cancel() {

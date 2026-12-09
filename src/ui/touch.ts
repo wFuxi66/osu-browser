@@ -174,9 +174,12 @@ export class TouchGesture {
     } else if (this.state === 'pressed') this.h.move(x, y);
   }
 
-  /** Call when LONG_PRESS_MS may have passed; returns true when it fired the long press. */
+  /**
+   * Call when LONG_PRESS_MS may have passed; returns true when it fired the long press. Not while previewing a
+   * placement: a finger resting to aim would otherwise right-click, which drops the placement tool.
+   */
   tick(now: number): boolean {
-    if ((this.state !== 'pending' && this.state !== 'preview') || this.moved) return false;
+    if (this.state !== 'pending' || this.moved) return false;
     if (now - this.start.t < LONG_PRESS_MS - 5) return false;
     this.state = 'pressed';
     this.h.press(this.start.x, this.start.y, 'long');

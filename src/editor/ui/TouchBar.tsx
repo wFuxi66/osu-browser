@@ -4,9 +4,10 @@ import { beatLengthAt, redLineAt } from '../../osu/timing';
 import { onFrame } from '../playback';
 import { runAction } from '../shortcuts';
 import { editor, useEditor } from '../store';
-import { touchMods, useTouch, useTouchMods, type TouchMods } from '../../ui/touch';
+import { touchMods, usePhone, useTouch, useTouchMods, type TouchMods } from '../../ui/touch';
 import { PauseIcon, PlayIcon } from './icons';
 import { nodeMenu } from '../playfield/stdPlayfield';
+import { closeObjectMenu, objectMenu } from '../playfield/objectMenu';
 import { activePlayfield } from './Playfield';
 
 // Phone layout: time controls under the left thumb (play/pause and a jog strip), editing actions under the right
@@ -28,6 +29,7 @@ export function TouchBar() {
       </div>
       <ContextBar />
       <NodeMenuPopup />
+      <ObjectMenuPopup />
     </>
   );
 }
@@ -198,6 +200,7 @@ type Btn = { label: string; run: () => void; disabled?: boolean; accent?: boolea
 function ContextBar() {
   const ed = useEditor();
   const mods = useTouchMods();
+  const phone = usePhone();
   const [more, setMore] = useState(false);
   const act = (a: string) => () => runAction(a);
   const hasSel = ed.hasProject && ed.selection.size > 0;
@@ -218,6 +221,17 @@ function ContextBar() {
       { label: 'Cancel', run: () => activePlayfield.current?.cancel() },
       { label: 'Undo', run: act('undo'), disabled: !ed.canUndo },
     ];
+    // The right click's repeat while placing a slider (a long press only aims on touch).
+    const pl = ed.placing;
+    if (pl.kind === 'slider' && ed.bm.general.mode === 0) {
+      buttons.splice(1, 0, {
+        label: pl.slides > 1 ? `Repeat +${pl.slides - 1}` : '+Repeat',
+        run: () => {
+          pl.slides += 1;
+          ed.emit();
+        },
+      });
+    }
   } else if (hasSel) {
     buttons = [
       { label: 'Copy', run: act('copy') },
@@ -243,6 +257,7 @@ function ContextBar() {
       { label: 'Redo', run: act('redo'), disabled: !ed.canRedo },
       { label: 'DS −0.1', run: ds(-0.1) },
       { label: 'DS +0.1', run: ds(0.1) },
+      { label: 'Paste', run: act('paste'), disabled: !ed.canPaste },
     ];
     extra = IDLE_MORE;
   } else {
@@ -276,6 +291,11 @@ function ContextBar() {
                 {l}
               </button>
             ))}
+            {phone && (
+              <button className={ed.locked ? 'on' : ''} onClick={act('lock')}>
+                Lock notes
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -291,7 +311,7 @@ function ContextBar() {
           </button>
         ))}
         {mode !== 'placing' && (
-          <button className={more || mods.shift || mods.ctrl || mods.alt ? 'on' : ''} onClick={() => setMore(!more)}>
+          <button className={more || mods.shift || mods.ctrl || mods.alt || (phone && ed.locked) ? 'on' : ''} onClick={() => setMore(!more)}>
             …
           </button>
         )}
@@ -313,6 +333,40 @@ function NodeMenuPopup() {
           Delete node
         </button>
       )}
+    </div>
+  );
+}
+
+/** Timing screen on touch: sticky Shift and Ctrl for the arrows' bigger and finer steps (held keys on desktop). */
+export function StepMods() {
+  const touch = useTouch();
+  const mods = useTouchMods();
+  if (!touch) return null;
+  return (
+    <div className="tm-mods">
+      <button className={mods.shift ? 'on' : ''} onClick={() => touchMods.toggle('shift')}>Big steps</button>
+      <button className={mods.ctrl ? 'on' : ''} onClick={() => touchMods.toggle('ctrl')}>Fine steps</button>
+    </div>
+  );
+}
+
+/** What a long press on an object offers (see rightClickObject): the right click's Delete, and a few more. */
+function ObjectMenuPopup() {
+  const ed = useEditor();
+  const m = objectMenu.current;
+  if (!m || !ed.hasProject || ed.selection.size === 0) return null;
+  const run = (a: string) => () => {
+    closeObjectMenu();
+    runAction(a);
+  };
+  return (
+    <div className="ed-node-menu" style={{ left: m.x, top: m.y }}>
+      {ed.bm.general.mode !== 3 && <button onClick={run('newCombo')}>New combo</button>}
+      <button onClick={run('copy')}>Copy</button>
+      <button onClick={run('cut')}>Cut</button>
+      <button className="danger" onClick={run('delete')}>
+        Delete
+      </button>
     </div>
   );
 }

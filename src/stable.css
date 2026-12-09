@@ -425,10 +425,15 @@
 .ss-footer-btn.ss-settings svg { width: calc(var(--u) * 26); height: calc(var(--u) * 26); }
 
 /* Touch screens: dialogs fit a landscape phone and scroll; their controls get finger-sized. */
+/* A tablet held upright is narrower than 4:3: the in-game screens' osu!pixels also fit a 1024-wide stage. */
+[data-touch] { --u: min(calc(100dvh / 768), calc(100vw / 1024)); }
 [data-touch] .win-window { max-height: 96dvh; max-width: 100vw; }
 [data-touch] .win-body { overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 [data-touch] .win-window button { min-height: 32px; }
 [data-touch] .win-window input, [data-touch] .win-window select { min-height: 28px; }
+/* The number boxes' arrows: two finger-sized halves instead of 15 x 11 px. */
+[data-touch] .win-num-arrows { width: 30px; }
+[data-touch] .win-window .win-num-arrows button.win-arrow { min-height: 20px; font-size: 9px; }
 
 /* Skinned song select buttons (src/skin/SkinUi.tsx): the skin's images at their own size, bottom-aligned. */
 .skin-ui { position: relative; display: block; line-height: 0; }

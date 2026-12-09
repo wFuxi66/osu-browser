@@ -1,7 +1,7 @@
 // Playing a map: song select's Play (with the selected mods, local scores and the ranking screen) and the editor's F5
 // test mode (from the current time, never failing, Esc back to the editor). osu!standard, osu!taiko and osu!mania are
 // playable; osu!catch runs as an autoplay preview.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { hitsounds } from '../audio/hitsounds';
 import { music, reducedMotion } from '../audio/music';
 import { dist } from '../osu/curves';
@@ -112,6 +112,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     const startOpts = { startTime: testStart.current, test };
     const lane = src.general.mode === 1 ? new TaikoGame(src, mods, startOpts) : src.general.mode === 3 ? new ManiaGame(src, mods, startOpts) : null;
     const play = game ?? lane;
+    if (lane) lane.touchUi = matchMedia('(pointer: coarse)').matches;
     const alt = src.general.mode === 2 ? new CatchMode() : null;
     setPreview(!!alt);
     const rate = rateOf(mods);
@@ -434,7 +435,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       if (lane) {
         // Touch plays taiko's drum zones and mania's columns, a finger per key.
         if (e.pointerType !== 'touch') return;
-        if (lane instanceof TaikoGame) lane.touchUi = true;
+        lane.touchUi = true;
         const slot = lane.laneAt(e.clientX - rect.left, e.clientY - rect.top, w, h);
         fingers.set(e.pointerId, slot);
         return press(slot);
@@ -565,11 +566,8 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
 
 /** osu!mania's scroll speed (F3/F4 while playing), for touch and the mouse. */
 function ScrollSpeed() {
-  const [v, setV] = useState(maniaSpeed.get());
-  const change = (d: number) => {
-    maniaSpeed.set(maniaSpeed.get() + d);
-    setV(maniaSpeed.get());
-  };
+  const v = useSyncExternalStore(maniaSpeed.subscribe, maniaSpeed.get);
+  const change = (d: number) => maniaSpeed.set(maniaSpeed.get() + d);
   return (
     <span className="player-speed">
       Scroll speed <button onClick={() => change(-1)}>−</button> {v} <button onClick={() => change(1)}>+</button>

@@ -34,7 +34,8 @@ describe('breaks', () => {
 
   it('cuts an object placed inside a break down to the longest free piece', () => {
     const bm = map(['256,192,1000,1,0', '256,192,3000,1,0', '256,192,10000,1,0'], [[1200, 9400]]);
-    expect(fitBreaks(bm)).toEqual([{ start: 3000, end: 9400 }]);
+    // The break starts 200ms after the object, like an automatic one.
+    expect(fitBreaks(bm)).toEqual([{ start: 3200, end: 9400 }]);
   });
 
   it('removes a break left shorter than 650ms', () => {

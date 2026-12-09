@@ -68,7 +68,7 @@ export function fitBreaks(bm: Beatmap): BreakPeriod[] {
       if (end <= br.start || o.time >= br.end) continue;
       cut = true;
       if (o.time - after > cur) consider(cur, o.time - after);
-      cur = Math.max(cur, end);
+      cur = Math.max(cur, end + GAP_BEFORE);
     }
     if (!cut) out.push(br);
     else {

@@ -50,6 +50,25 @@ function run(game: { update(t: number): void }, from = 0, until = 6000) {
   for (let t = from; t <= until; t += 8) game.update(t);
 }
 
+/** A canvas context that accepts any drawing, to check the drawing code runs. */
+const fakeCtx = new Proxy({} as Record<string, unknown>, {
+  get: (_, k) => (k === 'measureText' ? () => ({ width: 10 }) : String(k).startsWith('create') ? () => ({ addColorStop() {} }) : () => {}),
+  set: () => true,
+}) as unknown as CanvasRenderingContext2D;
+
+describe('drawing', () => {
+  it('draws both modes through a play, with Hidden and Flashlight', () => {
+    for (const game of [new TaikoGame(parseOsu(TAIKO), ['AU', 'HD', 'FL'], { startTime: 0, test: false }), new ManiaGame(parseOsu(MANIA), ['AU', 'HD', 'FL'], { startTime: 0, test: false })]) {
+      if (game instanceof TaikoGame) game.touchUi = true;
+      for (let t = 0; t <= 6000; t += 50) {
+        game.update(t);
+        game.draw(fakeCtx, 1280, 720, t);
+      }
+      expect(game.laneAt(10, 700, 1280, 720)).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
 describe('osu!taiko', () => {
   it("uses stable's windows and score maths", () => {
     expect(taikoWindows(5)).toEqual({ great: 34.5, ok: 79.5, miss: 94.5 });

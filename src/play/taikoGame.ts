@@ -390,6 +390,7 @@ export class TaikoGame extends LaneGame {
     ctx.stroke();
 
     for (let i = this.objs.length - 1; i >= Math.max(0, this.first - 20); i--) this.drawObject(ctx, this.objs[i], t, L, w);
+    ctx.globalAlpha = 1;
     if (this.flashlight) {
       const g = ctx.createLinearGradient(hitX + laneH * 1.2, 0, hitX + laneH * 2.4, 0);
       g.addColorStop(0, 'rgba(0,0,0,0)');

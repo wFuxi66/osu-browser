@@ -19,7 +19,7 @@ A static single-page app with a small, optional API beside it. Maps, scores, ski
 | `src/osu/` | The beatmap format: `.osu` parser and lossless serializer, timing, slider curves, stacking, `.osb` storyboards, MD5 checksums, star rating calculators (`difficulty/`, ported from lazer) |
 | `src/menu/` | Main menu (the cookie) and Now Playing |
 | `src/songselect/` | Song select carousel, search filters, osu!direct panel, Recently deleted |
-| `src/play/` | Gameplay: osu!standard judging and scoring, mods, HUD, ranking screen, local scores |
+| `src/play/` | Gameplay: osu!standard, osu!taiko and osu!mania judging and scoring, mods, HUD, ranking screen, local scores |
 | `src/editor/` | The editor: state and undo (`store.ts`), playfield and timeline rendering, compose/design/timing tools, storyboard editor, AiMod, shortcuts, video playback and conversion |
 | `src/audio/` | Music clock with sample-exact seeking (decoded in a worker), hitsounds, waveform |
 | `src/skin/` | Skin loading (`.osk`, skin folders, osu!default) and the cursor |
@@ -106,12 +106,19 @@ osu!browser follows stable, but being a web app (and coming years later) lets it
 - **Star ratings that match the website**: all four modes use the current osu.ppy.sh calculators, not stable's older values.
 - **Mapping tools built in**: Slider Completionator and Slider Merger (as in Mapping Tools) in the Tools menu, no separate program.
 - **Timeline waveform** (View → Timeline waveform).
+- **Selection handles**: drag a corner, a side or the rotate handle of the selection box to scale or rotate a pattern, on top of stable's Rotate by / Scale by dialogs.
+- **Reference difficulty for osu!** (File → Open Difficulty → For Reference), which stable only has for osu!mania, and live mapping without Ctrl+Tab (Shift+Tab, rebindable).
+- **Slider readout**: a selected slider's length in beats and pixels, and its slider velocity.
+- **Timing points copy/paste** and red ↔ green conversion in Timing Setup; timing changes move green lines, breaks, bookmarks and the preview point with the notes.
+- **AiMod that stays open** while you map and updates as you edit.
+- **Storyboard design extras**: multi-select, draggable keyframes on the timeline, and snapping to the screen centre and edges.
+- **Touch mapping**: long-press menus, sticky Shift/Ctrl/Alt, a jog strip, A–B loop and on-screen Save, sized for fingers, on phones and tablets (upright too).
 - **Any background video plays**: `.avi`/`.flv` and old codecs are converted in the browser for the editor; the set keeps its original file.
 - **Recently deleted**: deleted sets and difficulties can be restored for 30 days.
 - **Keyboard layout aware**: letter shortcuts follow your layout (on AZERTY, W is the key labelled W), and every editor shortcut, test mode's hit keys included, can be rebound.
 - **What's new**: when an update is ready, the toast lists what changed before you reload.
 
-Not there yet: osu!taiko, osu!catch and osu!mania can be mapped but only previewed with autoplay, not played; no live mapping mode (browsers keep Ctrl+Tab); no Upload Beatmap (use the real client).
+Not there yet: osu!catch can be mapped but only previewed with autoplay, not played (osu!taiko and osu!mania play like stable); no Upload Beatmap (use the real client).
 
 ## Contributing
 

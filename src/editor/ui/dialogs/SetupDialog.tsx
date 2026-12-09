@@ -227,8 +227,8 @@ export function SetupDialog() {
               <div className="win-buttonrow">
                 <button disabled={!combo.length || combo.length >= 8} onClick={() => set((b) => b.colours.combo.push({ r: 255, g: 255, b: 255 }))}>New Combo Colour</button>
                 <button disabled={combo.length <= 2} onClick={() => { set((b) => b.colours.combo.splice(pick, 1)); setPicked(Math.max(0, pick - 1)); }}>Remove Combo Colour</button>
-                <button disabled={pick <= 0} onClick={() => moveColour(-1)} title="Move the picked colour earlier">◀</button>
-                <button disabled={pick >= combo.length - 1} onClick={() => moveColour(1)} title="Move the picked colour later">▶</button>
+                <button style={{ minWidth: 32 }} disabled={pick <= 0} onClick={() => moveColour(-1)} title="Move the picked colour earlier">◀</button>
+                <button style={{ minWidth: 32 }} disabled={pick >= combo.length - 1} onClick={() => moveColour(1)} title="Move the picked colour later">▶</button>
               </div>
             </GroupBox>
             <GroupBox title="Sliders">

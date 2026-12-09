@@ -182,7 +182,7 @@ const isMania = () => editor.bm.general.mode === 3;
 
 export function handleKeyDown(e: KeyboardEvent) {
   if (!editor.hasProject || editor.session === 'play' || isTyping(e) || promptOpen() || optionsOpen()) return;
-  if (editor.dialog && e.key !== 'Escape') return;
+  if (editor.dialog && editor.dialog !== 'aimod' && e.key !== 'Escape') return;
   const code = layoutCode(e);
   const combo = comboOf(e, code);
   const action = combo ? actionFor(combo, editor.prefs.keybinds) : undefined;
@@ -241,7 +241,7 @@ function handleDesignKey(code: string, ctrl: boolean, shift: boolean): boolean {
 }
 
 export function handleWheel(e: WheelEvent) {
-  if (!editor.hasProject || editor.session === 'play' || editor.dialog) return;
+  if (!editor.hasProject || editor.session === 'play' || (editor.dialog && editor.dialog !== 'aimod')) return;
   const target = e.target as HTMLElement;
   const area = target.closest<HTMLElement>('[data-wheel]')?.dataset.wheel;
   if (!area) return;

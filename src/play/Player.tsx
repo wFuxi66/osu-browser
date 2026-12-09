@@ -1,7 +1,7 @@
 // Playing a map: song select's Play (with the selected mods, local scores and the ranking screen) and the editor's F5
-// test mode (from the current time, never failing, Esc back to the editor). osu!standard is fully playable; the other
-// modes run as an autoplay preview.
-import { useEffect, useRef, useState } from 'react';
+// test mode (from the current time, never failing, Esc back to the editor). osu!standard, osu!taiko and osu!mania are
+// playable; osu!catch runs as an autoplay preview.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { hitsounds } from '../audio/hitsounds';
 import { music, reducedMotion } from '../audio/music';
 import { dist } from '../osu/curves';
@@ -9,11 +9,9 @@ import { serializeBeatmap } from '../osu/serializer';
 import type { Vec2 } from '../osu/types';
 import { checksumOf, findFile, uid } from '../project/project';
 import { cloud } from '../project/cloud';
-import { comboOf, keysFor } from '../editor/keybinds';
+import { comboOf, keysFor, maniaKeys, shortcutOf, TAIKO_KEYS } from '../editor/keybinds';
 import { onFrame, scheduling } from '../editor/playback';
 import { CatchMode } from '../editor/playfield/catchMode';
-import { ManiaMode } from '../editor/playfield/maniaMode';
-import { TaikoMode } from '../editor/playfield/taikoMode';
 import { toOsu, toScreen, type View } from '../editor/render/draw';
 import { layoutCode } from '../editor/shortcuts';
 import { editor, PLAYFIELD_H, PLAYFIELD_W, useEditor } from '../editor/store';
@@ -22,12 +20,14 @@ import { skinCursorCss } from '../skin/cursor';
 import { skins, textureUrl } from '../skin/skin';
 import { canvasDpr } from '../ui/touch';
 import { Hud, type BoardEntry } from './hud';
+import { ManiaGame, maniaSpeed } from './maniaGame';
 import { ModIcon } from './ModIcon';
 import { isAuto, modSelection, modsLabel, rateOf, useMods, withMod, type ModId } from './mods';
 import { Results } from './Results';
 import { errorStats, gradeOf, scores, type Score } from './scores';
 import { gameplay } from './session';
 import { StdGame } from './stdGame';
+import { TaikoGame } from './taikoGame';
 
 type Phase = 'playing' | 'paused' | 'resuming' | 'failed' | 'results';
 
@@ -109,8 +109,11 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       game.snaking = prefs.playSnaking;
       game.hiddenFirstApproach = prefs.hiddenFirstApproach;
     }
-    const alt = src.general.mode === 3 ? new ManiaMode() : src.general.mode === 1 ? new TaikoMode() : src.general.mode === 2 ? new CatchMode() : null;
-    setPreview(!std);
+    const startOpts = { startTime: testStart.current, test };
+    const lane = src.general.mode === 1 ? new TaikoGame(src, mods, startOpts) : src.general.mode === 3 ? new ManiaGame(src, mods, startOpts) : null;
+    const play = game ?? lane;
+    const alt = src.general.mode === 2 ? new CatchMode() : null;
+    setPreview(!!alt);
     const rate = rateOf(mods);
     const auto = isAuto(mods);
     const hud = new Hud();
@@ -122,7 +125,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     music.el.preservesPitch = !mods.includes('NC');
     music.fadeIn(1);
     hitsounds.ignoreBeatmap = prefs.ignoreBeatmapHitsounds;
-    scheduling.manualHitsounds = std && !auto;
+    scheduling.manualHitsounds = !!play && !auto;
     gameplay.active = true;
 
     let w = 0;
@@ -147,8 +150,8 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     // ---------------------------------------------------------------- clock, with a lead-in before the song starts
     const preempt = game?.proc.preempt ?? 1000;
     const objs = src.hitObjects;
-    const first = game ? game.firstTime : (objs[0]?.time ?? 0);
-    const last = game ? game.lastTime : objs.reduce((m, o) => Math.max(m, o.kind === 'spinner' || o.kind === 'hold' ? o.endTime : o.time), 0);
+    const first = play ? play.firstTime : (objs[0]?.time ?? 0);
+    const last = play ? play.lastTime : objs.reduce((m, o) => Math.max(m, o.kind === 'spinner' || o.kind === 'hold' ? o.endTime : o.time), 0);
     const startAt = test ? Math.max(0, testStart.current - Math.max(1000, preempt)) : Math.min(0, first - Math.max(1500, preempt), -src.general.audioLeadIn);
     const skipTarget = first - Math.max(1800, preempt + 400);
     const canSkip = !test && skipTarget - startAt > 3000;
@@ -214,8 +217,8 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       if (done) return;
       done = true;
       if (test) return quit();
-      if (!game) return editor.closeProject();
-      const c = game.counts;
+      if (!play) return editor.closeProject();
+      const c = play.counts;
       const score: Score = {
         id: uid(),
         diffId: diff.id,
@@ -223,17 +226,18 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
         player,
         date: Date.now(),
         mods,
-        score: game.score,
-        maxCombo: game.maxCombo,
-        mapMaxCombo: game.mapMaxCombo,
+        mode: src.general.mode,
+        score: play.score,
+        maxCombo: play.maxCombo,
+        mapMaxCombo: play.mapMaxCombo,
         ...c,
-        accuracy: game.accuracy,
-        grade: gradeOf(c, mods),
+        accuracy: play.accuracy,
+        grade: gradeOf(c, mods, src.general.mode),
         // Rounded: scores share localStorage's ~5 MB with the settings, and full decimals double each score's size.
-        hp: downsample(game.hpLog, 120).map((h) => Math.round(h * 100) / 100),
-        ...errorStats(game.errors.map((e) => e.error)),
+        hp: downsample(play.hpLog, 120).map((h) => Math.round(h * 100) / 100),
+        ...errorStats(play.errors.map((e) => e.error)),
       };
-      const saved = !game.auto;
+      const saved = !play.auto;
       if (saved) scores.add(score);
       hitsounds.stopLoops();
       hitsounds.playGame('applause', 0.8);
@@ -261,7 +265,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       if (!w) return;
       const t = now();
       const ph = phaseRef.current;
-      const breakNow = game?.inBreak(t) ?? false;
+      const breakNow = play?.inBreak(t) ?? false;
       const target = prefs.playDim * (breakNow && !prefs.keepDimInBreaks ? 0.45 : 1);
       dim += (target - dim) * 0.08;
       drawBackground(ctx, w, h, dim, t, { storyboard: prefs.playStoryboard, video: prefs.playVideo });
@@ -272,19 +276,49 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
         if (ph === 'playing' && !lead && leadPaused === null && (t > last + 1500 || (!music.playing && music.duration && t >= music.duration - music.offset - 50))) finish();
         return;
       }
-      if (!game) return;
-      if (ph === 'playing' && !failing) game.update(t);
-      game.draw(ctx, view, t);
-      game.drawFlashlight(ctx, view, w, h, t);
-      self.score = game.score;
-      self.combo = game.combo;
-      hud.draw(ctx, w, h, game, t, { prefs, board, showKeys: prefs.keyOverlay || game.auto, songEnd: last, startTime: startAt, test });
+      if (!play) return;
+      if (ph === 'playing' && !failing) play.update(t);
+      if (game) {
+        game.draw(ctx, view, t);
+        game.drawFlashlight(ctx, view, w, h, t);
+      } else lane!.draw(ctx, w, h, t);
+      self.score = play.score;
+      self.combo = play.combo;
+      hud.draw(ctx, w, h, play, t, { prefs, board, showKeys: !!game && (prefs.keyOverlay || game.auto), songEnd: last, startTime: startAt, test, combo: !!game });
 
       if (failing) {
         const k = Math.min(1, (performance.now() - failing) / 1600);
         ctx.fillStyle = `rgba(80,0,0,${k * 0.5})`;
         ctx.fillRect(0, 0, w, h);
       }
+      drawStdCursor(ph);
+      const showSkip = canSkip && ph === 'playing' && t < skipTarget - 300;
+      setSkipShown((s) => (s === showSkip ? s : showSkip));
+
+      if (play.failed && !failing) {
+        failing = performance.now();
+        hitsounds.playGame('failsound');
+        music.fadeOut(1600);
+      }
+      if (failing && ph !== 'failed') {
+        // Stable's fail: the song winds down.
+        const k = (performance.now() - failing) / 1600;
+        const r = rate * Math.max(0.3, 1 - k * 0.7);
+        if (Math.abs(r - music.rate) > 0.04) music.rate = r;
+        if (k >= 1) {
+          music.pause();
+          setPhase('failed');
+        }
+        return;
+      }
+      if (ph !== 'playing') return;
+      const songOver = !lead && leadPaused === null && !music.playing && music.duration > 0 && t >= music.duration - music.offset - 50;
+      if ((play.finished && t > play.lastTime + (test ? 1500 : 800)) || songOver) finish();
+    }, { always: true });
+
+    /** osu!standard's resume circle and cursor. */
+    function drawStdCursor(ph: Phase) {
+      if (!game) return;
       if (ph === 'resuming' && resumePos) {
         const p = toScreen(view, resumePos);
         const pulse = 1 + 0.12 * Math.sin(performance.now() / 120);
@@ -309,42 +343,22 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
         else canvas.style.removeProperty('cursor');
       }
       if (!game.cinema) game.drawCursor(ctx, view, size, !hw);
-
-      const showSkip = canSkip && ph === 'playing' && t < skipTarget - 300;
-      setSkipShown((s) => (s === showSkip ? s : showSkip));
-
-      if (game.failed && !failing) {
-        failing = performance.now();
-        hitsounds.playGame('failsound');
-        music.fadeOut(1600);
-      }
-      if (failing && ph !== 'failed') {
-        // Stable's fail: the song winds down.
-        const k = (performance.now() - failing) / 1600;
-        const r = rate * Math.max(0.3, 1 - k * 0.7);
-        if (Math.abs(r - music.rate) > 0.04) music.rate = r;
-        if (k >= 1) {
-          music.pause();
-          setPhase('failed');
-        }
-        return;
-      }
-      if (ph !== 'playing') return;
-      const songOver = !lead && leadPaused === null && !music.playing && music.duration > 0 && t >= music.duration - music.offset - 50;
-      if ((game.finished && t > game.lastTime + (test ? 1500 : 800)) || songOver) finish();
-    }, { always: true });
+    }
 
     // ---------------------------------------------------------------- input
     const binds = prefs.keybinds;
     const last1 = (id: string) => new Set(keysFor(id, binds).map((k) => k.split('+').pop()));
     const hit1 = last1('hit1');
     const hit2 = last1('hit2');
-    const slotOf = (code: string) => (hit1.has(code) ? 0 : hit2.has(code) ? 1 : -1);
+    // osu!taiko's drum keys, osu!mania's columns.
+    const laneKeys = (lane instanceof TaikoGame ? TAIKO_KEYS : lane instanceof ManiaGame ? maniaKeys(lane.columns) : []).map(last1);
+    const slotOf = (code: string) => (lane ? laneKeys.findIndex((s) => s.has(code)) : hit1.has(code) ? 0 : hit2.has(code) ? 1 : -1);
+    const release = (slot: number) => (lane ? lane.release(slot, now()) : game?.release(slot));
     const tryResume = () => {
       if (phaseRef.current === 'resuming' && game && resumePos && dist(game.cursor, resumePos) < 40) resumeNow();
     };
     // Sensitivity and raw input lock the mouse (a page can't move the system cursor) and move the cursor by each report.
-    const lockMode = !auto && (prefs.rawInput || Math.abs(prefs.mouseSensitivity - 1) > 0.001);
+    const lockMode = !!game && !auto && (prefs.rawInput || Math.abs(prefs.mouseSensitivity - 1) > 0.001);
     const locked = () => document.pointerLockElement === canvas;
     const lock = () => {
       if (!lockMode || !mouseAim || locked() || failing) return;
@@ -360,7 +374,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       lock();
       const ph = phaseRef.current;
       if (ph === 'resuming') return tryResume();
-      if (ph === 'playing' && game && !failing) game.press(slot, now());
+      if (ph === 'playing' && play && !failing) play.press(slot, now());
     };
     const onKeyDown = (e: KeyboardEvent) => {
       const code = layoutCode(e);
@@ -379,7 +393,12 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       }
       if (ph === 'results') return;
       if (combo && keysFor('quickRetry', binds).includes(combo) && !test) return retry();
-      if (combo && keysFor('skip', binds).includes(combo)) {
+      if (lane instanceof ManiaGame && combo && (keysFor('maniaSlower', binds).includes(combo) || keysFor('maniaFaster', binds).includes(combo))) {
+        e.preventDefault();
+        return lane.changeSpeed(keysFor('maniaSlower', binds).includes(combo) ? -1 : 1);
+      }
+      // A mode's own key (osu!mania's Space column) plays rather than pausing the test.
+      if (combo && keysFor('skip', binds).includes(combo) && !(test && lane && slot >= 0)) {
         if (test) {
           if (ph === 'playing') pause();
           else resumeNow();
@@ -390,7 +409,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     };
     const onKeyUp = (e: KeyboardEvent) => {
       const slot = slotOf(layoutCode(e));
-      if (slot >= 0) game?.release(slot);
+      if (slot >= 0) release(slot);
     };
     // Touch: each finger holds M1 or M2 (whichever is free), so one can stay on a slider while another taps, and the
     // cursor follows the finger that touched last.
@@ -412,6 +431,14 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       } else game.move(toOsu(view, { x: e.clientX - rect.left, y: e.clientY - rect.top }));
     };
     const onDown = (e: PointerEvent) => {
+      if (lane) {
+        // Touch plays taiko's drum zones and mania's columns, a finger per key.
+        if (e.pointerType !== 'touch') return;
+        if (lane instanceof TaikoGame) lane.touchUi = true;
+        const slot = lane.laneAt(e.clientX - rect.left, e.clientY - rect.top, w, h);
+        fingers.set(e.pointerId, slot);
+        return press(slot);
+      }
       if (e.pointerType === 'touch') {
         aimFinger = e.pointerId;
         // A tap has no move before it: aim where the finger landed before judging the press.
@@ -431,14 +458,14 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       if (e.pointerType === 'touch') {
         const slot = fingers.get(e.pointerId);
         fingers.delete(e.pointerId);
-        if (slot !== undefined) game?.release(slot);
+        if (slot !== undefined) release(slot);
         if (e.pointerId === aimFinger) aimFinger = [...fingers.keys()].pop() ?? -1;
         return;
       }
       if (e.button === 0 || e.button === 2) game?.release(e.button === 0 ? 2 : 3);
     };
     const onBlur = () => {
-      if (!test && phaseRef.current === 'playing' && !failing && !game?.auto) pause();
+      if (!test && phaseRef.current === 'playing' && !failing && !play?.auto) pause();
     };
     const noMenu = (e: Event) => e.preventDefault();
     // Chromium: every mouse report, so a key press is judged where the cursor is, not where it was last frame. Only
@@ -479,10 +506,12 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
 
   const meta = editor.project ? editor.bm.metadata : null;
   const c = controls.current;
+  const gameMode = editor.project ? editor.bm.general.mode : 0;
+  const hitKeys = gameMode === 1 ? TAIKO_KEYS : gameMode === 3 ? maniaKeys(Math.max(1, Math.min(10, Math.round(editor.bm.difficulty.circleSize)))) : ['hit1', 'hit2'];
   return (
     <div className={`player ${phase === 'results' ? 'done' : ''} ${leaving ? 'leaving' : ''}`}>
       <canvas ref={ref} />
-      {preview && phase === 'playing' && <div className="player-note">osu!{['', 'taiko', 'catch', 'mania'][editor.bm.general.mode]} isn't playable yet: this is an autoplay preview.</div>}
+      {preview && phase === 'playing' && <div className="player-note">osu!catch isn't playable yet: this is an autoplay preview.</div>}
       {skipShown && (
         <button className="player-skip" onClick={() => c?.skip()}>
           {skins.current?.get('play-skip') ? <img src={textureUrl(skins.current.get('play-skip')!)} alt="Skip" /> : <span>Skip &gt;&gt;</span>}
@@ -494,6 +523,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
           onContinue={() => c?.resume()}
           onRetry={retry}
           onQuit={quit}
+          extra={gameMode === 3 ? <ScrollSpeed /> : undefined}
         />
       )}
       {phase === 'resuming' && <div className="player-resume-hint">Click the orange circle to resume</div>}
@@ -522,14 +552,32 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
               </button>
             ))}
           </span>
-          <span>Z / X or the mouse buttons to hit · Space pauses · Esc goes back to the editor</span>
+          {gameMode === 3 && <ScrollSpeed />}
+          <span>
+            {hitKeys.map((id) => shortcutOf(id, editor.prefs.keybinds) || '?').join(' / ')}
+            {gameMode === 0 ? ' or the mouse buttons' : ''} to hit{hitKeys.some((id) => keysFor(id, editor.prefs.keybinds).includes('Space')) ? '' : ' · Space pauses'} · Esc goes back to the editor
+          </span>
         </div>
       )}
     </div>
   );
 }
 
-function PauseMenu({ fail, onContinue, onRetry, onQuit }: { fail: boolean; onContinue?: () => void; onRetry: () => void; onQuit: () => void }) {
+/** osu!mania's scroll speed (F3/F4 while playing), for touch and the mouse. */
+function ScrollSpeed() {
+  const [v, setV] = useState(maniaSpeed.get());
+  const change = (d: number) => {
+    maniaSpeed.set(maniaSpeed.get() + d);
+    setV(maniaSpeed.get());
+  };
+  return (
+    <span className="player-speed">
+      Scroll speed <button onClick={() => change(-1)}>−</button> {v} <button onClick={() => change(1)}>+</button>
+    </span>
+  );
+}
+
+function PauseMenu({ fail, onContinue, onRetry, onQuit, extra }: { fail: boolean; onContinue?: () => void; onRetry: () => void; onQuit: () => void; extra?: ReactNode }) {
   const skin = skins.current;
   const overlay = skin?.get(fail ? 'fail-background' : 'pause-overlay');
   const button = (name: string, label: string, tone: string, onClick: () => void) => {
@@ -548,6 +596,7 @@ function PauseMenu({ fail, onContinue, onRetry, onQuit }: { fail: boolean; onCon
         {button('pause-retry', 'Retry', 'yellow', onRetry)}
         {button('pause-back', 'Back to Menu', 'red', onQuit)}
       </div>
+      {extra}
     </div>
   );
 }

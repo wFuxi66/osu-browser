@@ -45,13 +45,17 @@ export function drawModIcon(ctx: CanvasRenderingContext2D, id: ModId, x: number,
   drawText(ctx, id, x, y + size * 0.03, size * 0.42);
 }
 
+/** What the HUD reads from a game, whatever its mode. */
+export type HudGame = Pick<StdGame, 'score' | 'accuracy' | 'combo' | 'health' | 'mods' | 'cinema' | 'windows' | 'errors' | 'keys' | 'keyCounts' | 'breaks' | 'firstTime' | 'lastTime' | 'comboChangedAt'>;
+
 export class Hud {
   private shownHealth = 1;
   private announced = new Set<number>();
   private frames: number[] = [];
   private lastFrame = 0;
 
-  draw(ctx: CanvasRenderingContext2D, w: number, h: number, game: StdGame, t: number, opts: { prefs: Prefs; board: BoardEntry[]; showKeys: boolean; songEnd: number; startTime: number; test: boolean }) {
+  /** `combo: false` leaves the combo to the playfield (taiko's drum, mania's stage). */
+  draw(ctx: CanvasRenderingContext2D, w: number, h: number, game: HudGame, t: number, opts: { prefs: Prefs; board: BoardEntry[]; showKeys: boolean; songEnd: number; startTime: number; test: boolean; combo?: boolean }) {
     const k = h / 768;
     const p = opts.prefs;
     const now = performance.now();
@@ -97,7 +101,7 @@ export class Hud {
 
     // Combo, with a bump when it changes
     const bump = 1 + 0.25 * Math.max(0, 1 - (now - game.comboChangedAt) / 160);
-    drawGlyphs(ctx, 'combo', `${game.combo}x`, 8 * k, h - 32 * k * bump, 1.1 * k * bump, 'left');
+    if (opts.combo !== false) drawGlyphs(ctx, 'combo', `${game.combo}x`, 8 * k, h - 32 * k * bump, 1.1 * k * bump, 'left');
 
     if (p.scoreMeter === 'error') this.drawErrorMeter(ctx, w, h, k * p.scoreMeterSize, game, now);
     else if (p.scoreMeter === 'colour') this.drawColourMeter(ctx, w, h, k * p.scoreMeterSize, game, now);
@@ -109,7 +113,7 @@ export class Hud {
   }
 
   /** How far through the map: before the first object it fills the intro instead (shown green, as in stable). */
-  private progress(game: StdGame, t: number, startTime: number) {
+  private progress(game: HudGame, t: number, startTime: number) {
     if (t < game.firstTime) return { intro: true, value: Math.max(0, Math.min(1, (t - startTime) / Math.max(1, game.firstTime - startTime))) };
     return { intro: false, value: Math.max(0, Math.min(1, (t - game.firstTime) / Math.max(1, game.lastTime - game.firstTime))) };
   }
@@ -135,7 +139,7 @@ export class Hud {
   }
 
   /** Stable's hit error meter: the 300/100/50 windows, a tick per hit and the average error as an arrow. */
-  private drawErrorMeter(ctx: CanvasRenderingContext2D, w: number, h: number, k: number, game: StdGame, now: number) {
+  private drawErrorMeter(ctx: CanvasRenderingContext2D, w: number, h: number, k: number, game: HudGame, now: number) {
     const win = game.windows;
     const px = 1.1 * k;
     const cx = w / 2;
@@ -175,7 +179,7 @@ export class Hud {
   }
 
   /** The "Colour" score meter: a bar lit in the colour of the last judgements. */
-  private drawColourMeter(ctx: CanvasRenderingContext2D, w: number, h: number, k: number, game: StdGame, now: number) {
+  private drawColourMeter(ctx: CanvasRenderingContext2D, w: number, h: number, k: number, game: HudGame, now: number) {
     const last = game.errors.slice(-12);
     const bw = 220 * k;
     ctx.save();
@@ -187,7 +191,7 @@ export class Hud {
     ctx.restore();
   }
 
-  private drawKeys(ctx: CanvasRenderingContext2D, w: number, h: number, k: number, game: StdGame) {
+  private drawKeys(ctx: CanvasRenderingContext2D, w: number, h: number, k: number, game: HudGame) {
     const tex = skins.current?.get('inputoverlay-key');
     const labels = ['K1', 'K2', 'M1', 'M2'];
     const x = w - 24 * k;
@@ -231,7 +235,7 @@ export class Hud {
   }
 
   /** Section pass/fail in the middle of each break, and the warning arrows as it ends. */
-  private drawBreak(ctx: CanvasRenderingContext2D, w: number, h: number, k: number, game: StdGame, t: number) {
+  private drawBreak(ctx: CanvasRenderingContext2D, w: number, h: number, k: number, game: HudGame, t: number) {
     const skin = skins.current;
     game.breaks.forEach((b, i) => {
       if (b.end - b.start < 2000) return;

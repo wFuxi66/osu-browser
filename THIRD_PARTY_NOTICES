@@ -1,7 +1,8 @@
 Third-party code
 
-The star rating calculators (src/osu/difficulty/) and the slider path maths are
-ports of code from ppy/osu (https://github.com/ppy/osu) and osu-framework
+The star rating calculators (src/osu/difficulty/), the slider path maths, and the
+osu!taiko and osu!mania hit windows, health and legacy scoring (src/play/taikoGame.ts,
+src/play/maniaGame.ts) are ports of code from ppy/osu (https://github.com/ppy/osu) and osu-framework
 (https://github.com/ppy/osu-framework), used under the MIT License:
 
 Copyright (c) 2025 ppy Pty Ltd <contact@ppy.sh>.

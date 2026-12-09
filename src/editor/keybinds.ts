@@ -7,9 +7,24 @@ export interface ActionDef {
   label: string;
   group: string;
   keys: string[];
+  /** Actions only clash with others in their scope (see scopeOf). */
+  scope?: string;
 }
 
 const a = (group: string, id: string, label: string, ...keys: string[]): ActionDef => ({ id, label, group, keys });
+
+/** osu!taiko's keys: left kat, left don, right don, right kat. */
+export const TAIKO_KEYS = ['taikoLeftKat', 'taikoLeftDon', 'taikoRightDon', 'taikoRightKat'];
+/** osu!mania's column keys for a key count. */
+export const maniaKeys = (count: number) => Array.from({ length: count }, (_, i) => `mania${count}k${i + 1}`);
+
+/** Stable's default mania layout: the home row out from the middle, Space for the centre column (10K adds V and N). */
+export function maniaDefaultKeys(count: number): string[] {
+  const left = count === 10 ? ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyV'] : ['KeyA', 'KeyS', 'KeyD', 'KeyF'];
+  const right = count === 10 ? ['KeyN', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon'] : ['KeyJ', 'KeyK', 'KeyL', 'Semicolon'];
+  const half = Math.floor(count / 2);
+  return [...left.slice(left.length - half), ...(count % 2 ? ['Space'] : []), ...right.slice(0, half)];
+}
 
 export const ACTIONS: ActionDef[] = [
   a('Screens', 'compose', 'Compose', 'F1'),
@@ -104,6 +119,11 @@ export const ACTIONS: ActionDef[] = [
   a('Gameplay', 'hit2', 'Right click (K2)', 'KeyX'),
   a('Gameplay', 'skip', 'Skip the intro', 'Space'),
   a('Gameplay', 'quickRetry', 'Quick retry', 'Backquote'),
+  a('Gameplay', 'maniaSlower', 'osu!mania: decrease scroll speed', 'F3'),
+  a('Gameplay', 'maniaFaster', 'osu!mania: increase scroll speed', 'F4'),
+  // Each mode's keys are their own (osu!taiko's Z and X don't take osu!'s), like stable.
+  ...(['Left kat (rim)', 'Left don (centre)', 'Right don (centre)', 'Right kat (rim)'] as const).map((label, i) => ({ ...a('Gameplay', TAIKO_KEYS[i], `osu!taiko: ${label}`, ['KeyZ', 'KeyX', 'KeyC', 'KeyV'][i]), scope: 'taiko' })),
+  ...Array.from({ length: 10 }, (_, n) => maniaDefaultKeys(n + 1).map((key, i) => ({ ...a('osu!mania', maniaKeys(n + 1)[i], `${n + 1}K: column ${i + 1}`, key), scope: `mania${n + 1}` }))).flat(),
 ];
 
 export type ActionId = string;
@@ -112,15 +132,18 @@ export type Keybinds = Record<ActionId, string[]>;
 
 const BY_ID = new Map(ACTIONS.map((x) => [x.id, x]));
 
-/** Gameplay (and the editor's test mode) has its own keys, so they don't clash with the editor's. */
-export const scopeOf = (id: ActionId) => (BY_ID.get(id)?.group === 'Gameplay' ? 'test' : 'editor');
+/** Gameplay (and the editor's test mode) has its own keys, so they don't clash with the editor's; each mode's too. */
+export const scopeOf = (id: ActionId) => {
+  const def = BY_ID.get(id);
+  return def?.scope ?? (def?.group === 'Gameplay' ? 'test' : 'editor');
+};
 
 export function keysFor(id: ActionId, binds: Keybinds): string[] {
   return binds[id] ?? BY_ID.get(id)?.keys ?? [];
 }
 
 /** The action a key runs in a scope, or undefined. */
-export function actionFor(combo: string, binds: Keybinds, scope: 'editor' | 'test' = 'editor'): ActionId | undefined {
+export function actionFor(combo: string, binds: Keybinds, scope = 'editor'): ActionId | undefined {
   for (const x of ACTIONS) if (scopeOf(x.id) === scope && keysFor(x.id, binds).includes(combo)) return x.id;
   return undefined;
 }

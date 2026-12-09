@@ -24,6 +24,8 @@ export interface Score extends Counts {
   player: string;
   date: number;
   mods: ModId[];
+  /** The game mode played (0 osu!, 1 taiko, 3 mania); older scores are osu!'s. */
+  mode?: number;
   score: number;
   maxCombo: number;
   /** The best combo the map allows, to tell a full combo. */
@@ -38,15 +40,33 @@ export interface Score extends Counts {
   unstableRate: number;
 }
 
-export function accuracyOf(c: Counts): number {
+/**
+ * Stable's accuracy for a mode (0 osu!, 1 taiko, 3 mania). Taiko's GOOD (n100) is worth half; mania's MAX (nGeki)
+ * counts as a 300 and its 200s are nKatu.
+ */
+export function accuracyOf(c: Counts, mode = 0): number {
+  if (mode === 1) {
+    const total = c.n300 + c.n100 + c.nMiss;
+    return total ? (c.n300 + c.n100 * 0.5) / total : 1;
+  }
+  if (mode === 3) {
+    const total = c.nGeki + c.n300 + c.nKatu + c.n100 + c.n50 + c.nMiss;
+    return total ? ((c.nGeki + c.n300) * 300 + c.nKatu * 200 + c.n100 * 100 + c.n50 * 50) / (total * 300) : 1;
+  }
   const total = c.n300 + c.n100 + c.n50 + c.nMiss;
   return total ? (c.n300 * 300 + c.n100 * 100 + c.n50 * 50) / (total * 300) : 1;
 }
 
-/** Stable's osu!standard grades; Hidden and Flashlight make SS and S silver. */
-export function gradeOf(c: Counts, mods: ModId[]): Grade {
+/** Stable's grades (osu!mania's go by accuracy, taiko's by GREATs like osu!'s); Hidden and Flashlight make SS and S silver. */
+export function gradeOf(c: Counts, mods: ModId[], mode = 0): Grade {
   const total = c.n300 + c.n100 + c.n50 + c.nMiss;
   const silver = mods.includes('HD') || mods.includes('FL');
+  if (mode === 3) {
+    const acc = accuracyOf(c, 3);
+    if (acc >= 1) return silver ? 'XH' : 'X';
+    if (acc > 0.95) return silver ? 'SH' : 'S';
+    return acc > 0.9 ? 'A' : acc > 0.8 ? 'B' : acc > 0.7 ? 'C' : 'D';
+  }
   if (!total || c.n300 === total) return silver ? 'XH' : 'X';
   const r300 = c.n300 / total;
   const r50 = c.n50 / total;

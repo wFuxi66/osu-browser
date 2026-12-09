@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionFor, bind, comboOf, keyLabel, keysFor, resetBinding, shortcutOf, unbind } from './keybinds';
+import { actionFor, bind, comboOf, keyLabel, keysFor, maniaDefaultKeys, maniaKeys, resetBinding, shortcutOf, unbind } from './keybinds';
 
 const ev = (mods: { ctrl?: boolean; shift?: boolean; alt?: boolean } = {}) => ({ ctrlKey: !!mods.ctrl, metaKey: false, shiftKey: !!mods.shift, altKey: !!mods.alt });
 
@@ -12,6 +12,16 @@ describe('key bindings', () => {
     // Test mode's keys live in their own scope.
     expect(actionFor('KeyZ', {})).toBe('seekFirst');
     expect(actionFor('KeyZ', {}, 'test')).toBe('hit1');
+    // Each mode has its own keys.
+    expect(actionFor('KeyZ', {}, 'taiko')).toBe('taikoLeftKat');
+    expect(maniaDefaultKeys(4)).toEqual(['KeyD', 'KeyF', 'KeyJ', 'KeyK']);
+    expect(maniaDefaultKeys(7)).toEqual(['KeyS', 'KeyD', 'KeyF', 'Space', 'KeyJ', 'KeyK', 'KeyL']);
+    expect(maniaDefaultKeys(10)).toEqual(['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyV', 'KeyN', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon']);
+    expect(keysFor(maniaKeys(7)[3], {})).toEqual(['Space']);
+    // Binding a mania key leaves the other modes' alone.
+    const b = bind({}, maniaKeys(4)[0], 'KeyZ', 0);
+    expect(keysFor('hit1', b)).toEqual(['KeyZ']);
+    expect(keysFor('taikoLeftKat', b)).toEqual(['KeyZ']);
   });
 
   it('rebinding takes the key away from the action that had it', () => {

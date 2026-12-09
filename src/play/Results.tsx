@@ -77,14 +77,26 @@ export function Results({
       </header>
       <div className="rk-panel">
         <div className="rk-score">{String(score.score).padStart(8, '0')}</div>
-        <div className="rk-grid">
-          {cell('hit300', '300', score.n300)}
-          {cell('hit300g', '激', score.nGeki)}
-          {cell('hit100', '100', score.n100)}
-          {cell('hit100k', '喝', score.nKatu)}
-          {cell('hit50', '50', score.n50)}
-          {cell('hit0', 'X', score.nMiss)}
-        </div>
+        {score.mode === 3 ? (
+          // osu!mania's MAX and 200 are kept in the 激 and 喝 counts, as in stable's replays.
+          <div className="rk-grid">
+            {cell('', 'MAX', score.nGeki)}
+            {cell('', '300', score.n300)}
+            {cell('', '200', score.nKatu)}
+            {cell('', '100', score.n100)}
+            {cell('', '50', score.n50)}
+            {cell('', 'MISS', score.nMiss)}
+          </div>
+        ) : (
+          <div className="rk-grid">
+            {cell('hit300', '300', score.n300)}
+            {cell('hit300g', '激', score.nGeki)}
+            {cell('hit100', '100', score.n100)}
+            {cell('hit100k', '喝', score.nKatu)}
+            {cell('hit50', '50', score.n50)}
+            {cell('hit0', 'X', score.nMiss)}
+          </div>
+        )}
         <div className="rk-row">
           <div>
             <div className="rk-label">Max Combo</div>

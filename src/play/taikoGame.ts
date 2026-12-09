@@ -83,8 +83,6 @@ export class TaikoGame extends LaneGame {
   readonly windows: { great: number; ok: number; meh: number };
   readonly missWindow: number;
   readonly objs: TaikoObject[];
-  /** Touch shows the tap zones (set by the player on a touch). */
-  touchUi = false;
   private readonly stars: number;
   private readonly modMultiplier: number;
   private readonly hpHit: number;

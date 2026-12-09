@@ -56,7 +56,7 @@ export function Results({
 
   const date = new Date(score.date).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
   const fc = score.maxCombo >= score.mapMaxCombo;
-  const graph = score.hp.length > 1 ? score.hp.map((v, i) => `${(i / (score.hp.length - 1)) * 300},${(1 - v) * 80}`).join(' ') : '';
+  const graph = score.hp.length > 1 ? score.hp.map((v, i) => `${(i / (score.hp.length - 1)) * 300},${2 + (1 - v) * 76}`).join(' ') : '';
   const cell = (icon: string, label: string, n: number) => (
     <div className="rk-cell">
       <HitIcon name={icon} fallback={label} />

@@ -135,8 +135,15 @@ let speed = (() => {
   }
 })();
 
+const speedListeners = new Set<() => void>();
+
 export const maniaSpeed = {
   get: () => speed,
+  /** For the pause menu and test bar's readout, which F3/F4 change too. */
+  subscribe(l: () => void) {
+    speedListeners.add(l);
+    return () => speedListeners.delete(l);
+  },
   set(v: number) {
     speed = Math.max(1, Math.min(40, Math.round(v)));
     try {
@@ -144,6 +151,7 @@ export const maniaSpeed = {
     } catch {
       /* storage unavailable */
     }
+    for (const l of speedListeners) l();
   },
 };
 
@@ -395,7 +403,7 @@ export class ManiaGame extends LaneGame {
   // ------------------------------------------------------------------ drawing
 
   private layout(w: number, h: number) {
-    const colW = Math.min((w * 0.9) / this.columns, h * 0.085);
+    const colW = Math.min((w * 0.9) / this.columns, h * (this.touchUi ? 0.2 : 0.085));
     return { colW, left: (w - colW * this.columns) / 2, judgeY: (h * 402) / 480, noteH: Math.max(6, colW * 0.32) };
   }
 

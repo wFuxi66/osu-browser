@@ -16,6 +16,8 @@ export abstract class LaneGame {
   readonly hidden: boolean;
   readonly flashlight: boolean;
   readonly breaks: BreakPeriod[];
+  /** Played by touch: taiko shows its tap zones, mania widens its columns for fingers (set by the player). */
+  touchUi = false;
   /** First object's start and last object's end (of the part being played). */
   firstTime = 0;
   lastTime = 0;

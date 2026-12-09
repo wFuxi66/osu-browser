@@ -82,6 +82,12 @@
 .player-testbar-mods button { padding: 2px; background: none; border: 1px solid transparent; border-radius: 4px; opacity: 0.45; transition: opacity 0.1s, transform 0.1s; line-height: 0; }
 .player-testbar-mods button.on { opacity: 1; transform: translateY(-2px); border-color: rgba(255,255,255,0.4); }
 .player-testbar-mods button:hover { opacity: 0.85; }
+/* Only its buttons take taps: the rest of the bar lets them through to taiko's drum and mania's columns. On a phone it
+   sits under the score, clear of the tap zones, and drops the keyboard hint. */
+.player-testbar { pointer-events: none; }
+.player-testbar button { pointer-events: auto; }
+[data-phone] .player-testbar { top: 52px; bottom: auto; }
+[data-touch] .player-testbar > span:last-child { display: none; }
 
 .pause-menu { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 30); background: rgba(0,0,0,0.6) center / cover no-repeat; cursor: default; animation: ss-fade 0.2s; }
 .pause-menu.fail { background-color: rgba(60,0,0,0.65); }

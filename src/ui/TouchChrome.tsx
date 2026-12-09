@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useTouch } from './touch';
 
+// A phone held upright: too narrow for stable's layouts. A tablet upright is wide enough, so it may stay upright.
+const UPRIGHT_PHONE = '(orientation: portrait) and (max-width: 599px)';
+
 /** The editor needs a landscape screen: on a phone held upright, ask for it to be turned. */
 export function RotateHint() {
   const touch = useTouch();
-  const [portrait, setPortrait] = useState(() => matchMedia('(orientation: portrait)').matches);
+  const [portrait, setPortrait] = useState(() => matchMedia(UPRIGHT_PHONE).matches);
   useEffect(() => {
-    const mq = matchMedia('(orientation: portrait)');
+    const mq = matchMedia(UPRIGHT_PHONE);
     const on = () => setPortrait(mq.matches);
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
@@ -23,11 +26,11 @@ export function RotateHint() {
   );
 }
 
-/** Fullscreen hides the browser bars (Android); also locks landscape where the browser allows it. */
+/** Fullscreen hides the browser bars (Android); also locks a phone in landscape where the browser allows it. */
 export async function enterFullscreen() {
   try {
     await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-    await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape');
+    if (Math.min(screen.width, screen.height) < 600) await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape');
   } catch {
     // Refused or unsupported: the page still works in the browser window.
   }

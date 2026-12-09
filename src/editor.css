@@ -28,7 +28,7 @@
 .ed-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; --u: calc((100dvh - 22px) / 768); --tabs-h: calc(var(--u) * 30); --top-h: calc(var(--u) * 102); --bottom-h: calc(var(--u) * 33); }
 /* Touch: stable's bars shrink to a few pixels on a phone, so they get finger-sized minimums; what sits under them moves
    with --top-h / --bottom-h, and the playfield shrinks to fit between them (StdMode.layout). */
-[data-touch] .ed-stage { --tabs-h: max(calc(var(--u) * 30), 28px); --top-h: max(calc(var(--u) * 102), calc(var(--tabs-h) + 52px)); --bottom-h: calc(max(calc(var(--u) * 33), 40px) + var(--sa-b, 0px)); }
+[data-touch] .ed-stage { --u: min(calc((100dvh - 36px) / 768), calc(100vw / 1024)); --tabs-h: max(calc(var(--u) * 30), 28px); --top-h: max(calc(var(--u) * 102), calc(var(--tabs-h) + 52px)); --bottom-h: calc(max(calc(var(--u) * 33), 40px) + var(--sa-b, 0px)); }
 /* Switching screens: what belongs to the new one fades in over the bars, which stay put. */
 .ed-stage > :where(:not(.ed-top, .ed-bottom)), .ed-top-right > * { animation: op-fade 0.16s ease-out; }
 .ed-stage > .playfield-canvas, .ed-stage-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -202,11 +202,22 @@
 .ed-ctx-mods button { min-width: 0; flex: 1 1 auto; }
 
 /* Touch screens: controls that shrink to a few pixels on a phone get a finger-sized minimum. */
-[data-touch] .wm-title { padding: 0 12px; }
-[data-touch] .wm-item { min-height: 34px; height: auto; flex-wrap: wrap; }
+/* Touch (tablets): a finger-sized menu strip and items. A tablet held upright is narrower than 4:3, so --u (above)
+   also fits the stage's 1024 osu!pixel width. */
+[data-touch] .wm-bar { height: 36px; font-size: 14px; }
+[data-touch] .wm-title { padding: 0 14px; font-size: 14px; }
+[data-touch] .wm-item { min-height: 40px; height: auto; flex-wrap: wrap; }
+/* No sticky hover after a tap on screens that can't hover. */
+@media (hover: none) {
+  .wm-title:hover:not(:disabled):not(.open) { background: none; border-color: transparent; }
+  .wm-item:hover:not(.hot) { background: none; border-color: transparent; }
+  .ed-tool:hover:not(:disabled):not(.active) { background: rgba(0,0,0,0.35); color: rgba(255,255,255,0.5); }
+  .ed-toggle:hover:not(:disabled):not(.on) { background: rgba(0,0,0,0.25); color: rgba(255,255,255,0.38); }
+  .ed-transport button:hover:not(:disabled):not(.lit) { color: #fff; }
+}
 /* Touch: long menus scroll inside the screen, and submenus open inline under their item (a flyout beside a
    scrolling list would be clipped by it). */
-[data-touch] .wm-list:not(.sub) { max-height: calc(100dvh - 30px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+[data-touch] .wm-list:not(.sub) { max-height: calc(100dvh - 44px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 [data-touch] .wm-list.sub { position: static; flex-basis: 100%; min-width: 0; margin: 0 0 4px 22px; padding: 0; border: none; border-left: 2px solid #99d1ff; box-shadow: none; background: #fafafa; }
 [data-touch] .ed-transport button { min-width: 40px; height: max(40px, calc(var(--u) * 26)); justify-content: center; }
 [data-touch] .ed-divisor-track { height: 40px; margin-top: calc(var(--u) * 7 - 20px); }

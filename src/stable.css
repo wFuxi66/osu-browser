@@ -424,6 +424,8 @@
 .ss-footer-btn.ss-settings svg { width: calc(var(--u) * 26); height: calc(var(--u) * 26); }
 
 /* Touch screens: dialogs fit a landscape phone and scroll; their controls get finger-sized. */
+/* A tablet held upright is narrower than 4:3: the in-game screens' osu!pixels also fit a 1024-wide stage. */
+[data-touch] { --u: min(calc(100dvh / 768), calc(100vw / 1024)); }
 [data-touch] .win-window { max-height: 96dvh; max-width: 100vw; }
 [data-touch] .win-body { overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 [data-touch] .win-window button { min-height: 32px; }

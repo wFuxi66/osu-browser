@@ -70,7 +70,8 @@ function Menu({ title, items }: { title: string; items: Item[] }) {
     <div className="wm-menu">
       <button
         className={`wm-title ${open ? 'open' : ''}`}
-        onMouseDown={(e) => {
+        // Pointer events: a tap on a tablet may never send mousedown.
+        onPointerDown={(e) => {
           e.stopPropagation();
           setOpenMenu(open ? null : title);
         }}
@@ -90,9 +91,9 @@ export function MenuBar() {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpenMenu(null);
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
+    const close = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpenMenu(null);
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
   }, []);
 
   return (

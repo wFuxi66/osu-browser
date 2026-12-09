@@ -128,7 +128,7 @@ function ShortcutsDialog() {
             <table>
               <tbody>
                 {list.map(([k, v]) => (
-                  <tr key={k}>
+                  <tr key={v}>
                     <td className="help-key">{k}</td>
                     <td>{v}</td>
                   </tr>
@@ -146,6 +146,8 @@ function ShortcutsDialog() {
 function bindingGroups(binds: Keybinds): [string, [string, string][]][] {
   const groups = new Map<string, [string, string][]>();
   for (const x of ACTIONS) {
+    // 55 column keys for 1K-10K would bury the editor's own; they're in Options → Input.
+    if (x.group === 'osu!mania') continue;
     const keys = keysFor(x.id, binds);
     if (!groups.has(x.group)) groups.set(x.group, []);
     groups.get(x.group)!.push([keys.length ? keys.map(keyLabel).join(' or ') : '(none)', x.label]);

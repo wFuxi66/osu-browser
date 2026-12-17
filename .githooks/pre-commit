@@ -1,0 +1,9 @@
+#!/bin/sh
+# Blocks a commit that breaks the free checks. Once per clone: git config core.hooksPath .githooks
+# shortcut: checks the files on disk, not the staged copy; check out the index to a temp folder if a half-staged break slips by
+staged=$(git diff --cached --name-only)
+echo "$staged" | grep -qvE '\.md$|^$' || exit 0
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+run() { out=$("$@" 2>&1) || { echo "$out" | tail -40; echo "pre-commit: FAILED: $*"; exit 1; }; }
+run npm run typecheck
+run npx vitest run

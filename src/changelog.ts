@@ -2,6 +2,7 @@
 // has that the running one doesn't, so add a line with each change worth telling players about (the build puts
 // this list in the service worker too). Lines are matched by their text: don't reword one that has shipped.
 export const CHANGELOG: string[] = [
+  'Song select: the edit and play button is no longer cut off by the corner of the screen, and Edit has a clearer icon in the main menu.',
   'Editor: Undo, Redo, Save and Exit are always on screen, on computers, tablets and phones. Save turns yellow while there are unsaved changes.',
   'Editor: clearer tool and hitsound icons, and the details of a selected object no longer cover the buttons.',
   'Editor on a phone: a new layout with over a third more room for the playfield. Tools and time are on the left, what you do to the selection on the right.',

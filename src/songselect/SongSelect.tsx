@@ -27,6 +27,7 @@ import { DirectPanel } from './DirectPanel';
 import { TrashPanel } from './TrashPanel';
 import { collections, useCollections } from './collections';
 import { difficultyColour, GROUP_LABELS, groupOf, matches, parseSearch, SORT_LABELS, sortSets, type GroupMode, type SortMode } from './filter';
+import { EditIcon, PlayIcon } from '../ui/menuIcons';
 
 // `group` is the group a panel is listed under; `from` names the panels it slides out of when it first appears.
 type Row =
@@ -698,7 +699,8 @@ You can restore it from Recently deleted for ${TRASH_DAYS} days.`,
         </button>
         <UserPanel onMyBeatmaps={() => setDirect('mine')} />
         <button className="ss-cookie" onClick={() => confirm()} disabled={!selDiff} title={play ? 'Play (Enter, Ctrl+Enter for autoplay)' : 'Edit (Enter)'}>
-          <span>{play ? 'play' : 'edit'}</span>
+          {play ? <PlayIcon /> : <EditIcon />}
+          {play ? 'play' : 'edit'}
         </button>
       </footer>
 

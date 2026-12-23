@@ -18,6 +18,7 @@ import { screens } from '../ui/screens';
 import { canvasDpr } from '../ui/touch';
 import { layoutCode } from '../editor/shortcuts';
 import { nowPlaying } from './nowPlaying';
+import { EditIcon } from '../ui/menuIcons';
 
 const TIPS = [
   'Press F1 in song select to choose mods, and Ctrl+Enter to watch an autoplay of the selected map.',
@@ -401,13 +402,6 @@ const PlayIcon = () => (
     <text x="22" y="36" fontSize="16" textAnchor="middle" fill="currentColor" stroke="none" fontWeight="700">1</text>
     <circle cx="44" cy="16" r="12" />
     <text x="44" y="22" fontSize="16" textAnchor="middle" fill="currentColor" stroke="none" fontWeight="700">2</text>
-  </svg>
-);
-const EditIcon = () => (
-  <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="3.5">
-    <circle cx="22" cy="22" r="11" />
-    <path d="M9 9h5M9 9v5M35 9h-5M35 9v5M9 35h5M9 35v-5" strokeDasharray="0" />
-    <path d="M26 26l14 14-5 1-3 5z" fill="currentColor" />
   </svg>
 );
 const OptionsIcon = () => (

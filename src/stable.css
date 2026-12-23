@@ -103,9 +103,9 @@
 .ss-user-text { display: flex; flex-direction: column; }
 .ss-user-name { font-size: calc(var(--u) * 18); }
 .ss-user-sub { font-size: calc(var(--u) * 12); color: #aaa; }
-.ss-cookie { position: absolute; right: calc(var(--u) * -40); bottom: calc(var(--u) * -70); width: calc(var(--u) * 230); height: calc(var(--u) * 230); border-radius: 50%; border: calc(var(--u) * 10) solid #fff; background: radial-gradient(circle at 40% 35%, #ff8cc6, #e84d97 55%, #c8306f); box-shadow: 0 0 calc(var(--u) * 24) rgba(255,102,170,0.5); color: #fff; font-family: var(--osu-font); font-size: calc(var(--u) * 46); font-weight: 700; padding: 0; transition: transform 0.15s; }
-.ss-cookie span { position: relative; left: calc(var(--u) * -14); top: calc(var(--u) * -26); }
-.ss-cookie:hover:not(:disabled) { transform: scale(1.05); background: radial-gradient(circle at 40% 35%, #ff9dd0, #f05aa3 55%, #d23a7a); border: calc(var(--u) * 10) solid #fff; }
+.ss-cookie { position: absolute; right: max(calc(var(--u) * 14), env(safe-area-inset-right, 0px)); bottom: max(calc(var(--u) * 12), env(safe-area-inset-bottom, 0px)); width: calc(var(--u) * 150); height: calc(var(--u) * 150); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 0 calc(var(--u) * 6); border-radius: 50%; border: calc(var(--u) * 8) solid #fff; background: var(--cookie-triangles) 0 0 / calc(var(--u) * 80) auto, radial-gradient(circle at 50% 40%, #ff7bbd, #e8579a 60%, #d84589); box-shadow: 0 0 calc(var(--u) * 24) rgba(255,102,170,0.5); color: #fff; font-family: var(--osu-font); font-size: calc(var(--u) * 34); font-weight: 700; line-height: 1.05; text-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 6) rgba(120,0,60,0.35); transition: transform 0.15s; }
+.ss-cookie svg { width: calc(var(--u) * 46); height: calc(var(--u) * 46); }
+.ss-cookie:hover:not(:disabled) { transform: scale(1.05); filter: brightness(1.06); border: calc(var(--u) * 8) solid #fff; background: var(--cookie-triangles) 0 0 / calc(var(--u) * 80) auto, radial-gradient(circle at 50% 40%, #ff7bbd, #e8579a 60%, #d84589); }
 .ss-empty { position: absolute; z-index: 3; left: 57%; right: 2%; top: 44%; text-align: center; font-size: calc(var(--u) * 16); text-shadow: 0 1px 3px #000; }
 .ss-empty-title { font-size: calc(var(--u) * 28); font-weight: 300; margin-bottom: calc(var(--u) * 6); }
 

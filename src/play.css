@@ -13,12 +13,14 @@
 .mm.open .mm-logo-wrap { transform: translateX(calc(var(--u) * -300)) scale(0.9); }
 .mm-viz { position: absolute; inset: calc(var(--u) * -300); width: calc(100% + var(--u) * 600); height: calc(100% + var(--u) * 600); pointer-events: none; }
 
+/* The triangles on the cookies, here and in song select. */
+:root { --cookie-triangles: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='104' viewBox='0 0 120 104'%3E%3Cg fill='%23ffffff' fill-opacity='0.07'%3E%3Cpath d='M30 0l30 52H0z'/%3E%3Cpath d='M90 52l30 52H60z'/%3E%3Cpath d='M75 10l15 26H60z'/%3E%3C/g%3E%3C/svg%3E"); }
 .mm-cookie { --beat: 0; position: absolute; inset: 0; border-radius: 50%; border: none; padding: 0; background: #fff; cursor: pointer; pointer-events: auto; transform: scale(calc(1 + var(--beat) * 0.035)); box-shadow: 0 0 calc(var(--u) * 40) rgba(255, 102, 170, calc(0.25 + var(--beat) * 0.4)); transition: box-shadow 0.1s; }
 .mm-cookie:hover { transform: scale(calc(1.04 + var(--beat) * 0.035)); border: none; background: #fff; }
 .mm-cookie.kiai { box-shadow: 0 0 calc(var(--u) * 70) rgba(255, 140, 200, calc(0.5 + var(--beat) * 0.5)); }
 .mm-cookie-inner { position: absolute; inset: 5.5%; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='104' viewBox='0 0 120 104'%3E%3Cg fill='%23ffffff' fill-opacity='0.07'%3E%3Cpath d='M30 0l30 52H0z'/%3E%3Cpath d='M90 52l30 52H60z'/%3E%3Cpath d='M75 10l15 26H60z'/%3E%3C/g%3E%3C/svg%3E"),
+    var(--cookie-triangles),
     radial-gradient(circle at 50% 40%, #ff7bbd, #e8579a 60%, #d84589); background-size: calc(var(--u) * 140) auto, auto; animation: mm-tri 30s linear infinite; }
 @keyframes mm-tri { from { background-position: 0 0, 0 0; } to { background-position: 0 calc(var(--u) * -1213), 0 0; } }
 .mm-cookie-text { font-family: var(--osu-font); font-weight: 700; font-size: calc(var(--u) * 168); color: #fff; letter-spacing: calc(var(--u) * -4); text-shadow: 0 calc(var(--u) * 4) calc(var(--u) * 12) rgba(120, 0, 60, 0.35); transform: translateY(calc(var(--u) * -8)); }

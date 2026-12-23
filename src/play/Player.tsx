@@ -19,6 +19,7 @@ import { drawBackground } from '../editor/ui/Playfield';
 import { skinCursorCss } from '../skin/cursor';
 import { skins, textureUrl } from '../skin/skin';
 import { canvasDpr, useTouch } from '../ui/touch';
+import { carryPlay } from './carry';
 import { Hud, type BoardEntry } from './hud';
 import { ManiaGame, maniaSpeed } from './maniaGame';
 import { ModIcon } from './ModIcon';
@@ -70,6 +71,8 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
   const controls = useRef<Controls | null>(null);
   /** Where the editor was when the test started; the test starts there and goes back there. */
   const testStart = useRef(music.time);
+  /** The game being played and its mods: a test carries on from it when the mods change. */
+  const current = useRef<{ mods: ModId[]; play: StdGame | TaikoGame | ManiaGame | null } | null>(null);
   /** The editor's playback rate (25–75%), restored after a test. */
   const editorRate = useRef(music.rate);
   const bg = useBackgroundUrl();
@@ -106,14 +109,17 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     const src = editor.bm;
     const std = src.general.mode === 0;
     const test = mode === 'test';
-    const game = std ? new StdGame(src, mods, { startTime: testStart.current, test }) : null;
+    const before = test && current.current && current.current.mods.join() !== mods.join() ? current.current : null;
+    const startOpts = { startTime: before ? music.time : testStart.current, test };
+    const game = std ? new StdGame(src, mods, startOpts) : null;
     if (game) {
       game.snaking = prefs.playSnaking;
       game.hiddenFirstApproach = prefs.hiddenFirstApproach;
     }
-    const startOpts = { startTime: testStart.current, test };
     const lane = src.general.mode === 1 ? new TaikoGame(src, mods, startOpts) : src.general.mode === 3 ? new ManiaGame(src, mods, startOpts) : null;
     const play = game ?? lane;
+    if (before?.play && play) carryPlay(before.play, play);
+    current.current = { mods, play };
     if (lane) lane.touchUi = matchMedia('(pointer: coarse)').matches;
     const alt = src.general.mode === 2 ? new CatchMode() : null;
     setPreview(!!alt);
@@ -123,7 +129,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     const diff = editor.project!.difficulties[editor.diffIndex];
     const player = cloud.user?.username || prefs.creatorName || 'Guest';
 
-    music.pause();
+    if (!before) music.pause();
     music.rate = rate;
     music.el.preservesPitch = !mods.includes('NC');
     music.fadeIn(1);
@@ -171,7 +177,9 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       }
       return music.time;
     };
-    if (startAt < 0) {
+    if (before) {
+      // The song plays on, or stays paused.
+    } else if (startAt < 0) {
       music.seek(0);
       lead = { from: startAt, at: performance.now() };
     } else {
@@ -179,7 +187,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       void music.play();
     }
 
-    let resumePos: Vec2 | null = null;
+    let resumePos: Vec2 | null = before && game ? { ...game.cursor } : null;
     const pause = () => {
       if (failing) return;
       if (lead) {

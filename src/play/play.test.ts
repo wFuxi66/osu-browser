@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseOsu } from '../osu/parser';
 import { cycleTile, effectiveStats, moddedBeatmap, rateOf, scoreMultiplier, withMod } from './mods';
 import { accuracyOf, gradeOf } from './scores';
+import { carryPlay } from './carry';
 import { StdGame } from './stdGame';
 
 const MAP = `osu file format v14
@@ -112,6 +113,20 @@ describe('gameplay', () => {
     expect(game.failed).toBe(false);
     expect(game.finished).toBe(true);
     expect(game.counts.nMiss).toBe(3);
+  });
+
+  it('carries on with other mods in test mode', () => {
+    const bm = parseOsu(MAP);
+    const auto = new StdGame(bm, ['AU'], { startTime: 0, test: true });
+    run(auto, 2600);
+    const game = new StdGame(bm, ['AU', 'HR'], { startTime: 2600, test: true });
+    carryPlay(auto, game);
+    expect(game.combo).toBe(2);
+    expect(game.score).toBe(auto.score);
+    for (let t = 2600; t <= 9000; t += 8) game.update(t);
+    expect(game.finished).toBe(true);
+    expect(game.counts).toMatchObject({ n300: 5, nMiss: 0 });
+    expect(game.maxCombo).toBe(auto.mapMaxCombo);
   });
 
   it('judges clicks by their timing, with notelock', () => {

@@ -27,15 +27,15 @@ export class StdMode implements PlayfieldMode {
     let scale = Math.min(w / 640, h / 480);
     let oy = (h - PLAYFIELD_H * scale) / 2 + 24 * scale;
     const ox = (w - PLAYFIELD_W * scale) / 2;
-    // Phone layout: the controls live in columns at the sides, and the playfield takes all the room between them,
-    // less a circle's radius on each side so objects on its edges stay whole.
+    // Phone layout: the controls live in columns at the sides, and the playfield takes all the room between them, less
+    // a circle's radius at the sides. Above and below, objects on its edges show through the bars, like stable's.
     if (bars?.left || bars?.right) {
       const left = bars.left ?? 0;
       const roomW = w - left - (bars.right ?? 0) - 8;
-      const roomH = h - bars.top - bars.bottom - 8;
+      const roomH = h - bars.top - bars.bottom - 2;
       const edge = 2 * circleRadius(editor.bm.difficulty.circleSize);
-      scale = Math.min(roomW / (PLAYFIELD_W + edge), roomH / (PLAYFIELD_H + edge));
-      this.view = { scale, ox: left + 4 + (roomW - PLAYFIELD_W * scale) / 2, oy: bars.top + 4 + (roomH - PLAYFIELD_H * scale) / 2 };
+      scale = Math.min(roomW / (PLAYFIELD_W + edge), roomH / PLAYFIELD_H);
+      this.view = { scale, ox: left + 4 + (roomW - PLAYFIELD_W * scale) / 2, oy: bars.top + 1 + (roomH - PLAYFIELD_H * scale) / 2 };
       return;
     }
     // Touch screens give the bars finger-sized minimums, taller than stable's: the playfield shrinks to fit between.

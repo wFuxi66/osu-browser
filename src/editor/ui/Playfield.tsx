@@ -232,9 +232,9 @@ export function Playfield() {
     let pinchKind: 'seek' | 'spacing' | null = null;
     let ds0 = 1;
     // While placing, the cursor sits above the finger so the finger doesn't hide it, easing back to the finger
-    // near the bottom edge so the bottom of the playfield stays reachable.
+    // near the bottom bar so the bottom of the playfield stays reachable without tapping the bar.
     const lift = (y: number) =>
-      editor.hasProject && editor.tool !== 'select' ? y - CURSOR_LIFT * Math.min(1, Math.max(0, (h - y) / (CURSOR_LIFT * 2))) : y;
+      editor.hasProject && editor.tool !== 'select' ? y - CURSOR_LIFT * Math.min(1, Math.max(0, (h - bars.bottom - y) / (CURSOR_LIFT * 2))) : y;
     const detachTouch = attachTouch(canvas, {
       hover: (x, y) => {
         if (!editor.hasProject) return;

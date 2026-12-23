@@ -329,9 +329,11 @@
 [data-phone] .wm-shortcut { display: none; }
 
 /* Compose: only the timeline above the playfield and a slim song bar below it, everything else in two columns at each side. A column takes a
-   quarter of the width the 4:3 playfield leaves over. */
-[data-phone] .screen-compose { --top-h: 48px; --bottom-h: calc(34px + var(--sa-b, 0px)); --side-l: 108px; --side-r: 108px; --col: clamp(46px, calc((100vw - var(--sa-l) - var(--sa-r) - (100dvh - 86px) * 1.334) / 4 - 7px), 68px); }
+   quarter of the width left over by the 4:3 playfield and the circles on its edges. */
+[data-phone] .screen-compose { --top-h: 48px; --bottom-h: calc(34px + var(--sa-b, 0px)); --side-l: 108px; --side-r: 108px; --col: clamp(46px, calc((100vw - var(--sa-l) - var(--sa-r) - (100dvh - 82px) * 1.53) / 4 - 7px), 68px); }
 [data-phone] .screen-compose .ed-top { grid-template-columns: 92px minmax(0, 1fr) 138px; }
+/* Objects on the playfield's edges show through the bars. */
+[data-phone] .screen-compose :is(.ed-top, .ed-bottom) { background: rgba(0,0,0,0.4); }
 [data-phone] .ed-top .ed-quick { height: 100%; padding: 0; gap: 0; }
 [data-phone] .ed-quick button { width: 46px; }
 .ph-side { position: absolute; z-index: 4; top: calc(var(--top-h) + 4px); bottom: calc(var(--bottom-h) + 4px); display: flex; gap: 4px; pointer-events: none; }

@@ -61,6 +61,8 @@ let eventsDiff = -1;
 let eventsSbRev = -1;
 let scheduledUpTo = -Infinity;
 let wasPlaying = false;
+/** Where the clock stood while the audio was starting: sounds from there on are still to play. */
+let startedFrom: number | null = null;
 let lastTime = 0;
 let lastRate = 1;
 const LOOKAHEAD = 60;
@@ -105,10 +107,11 @@ function firstSustainAfter(t: number): number {
 
 function schedule(now: number) {
   if (!editor.hasProject) return;
-  const playing = music.playing;
+  const playing = music.playing && !music.waiting;
   if (!playing) {
     if (wasPlaying) hitsounds.stopLoops();
     wasPlaying = false;
+    startedFrom = music.waiting ? now : null;
     return;
   }
   // Only while playing: on a long map rebuilding takes tens of ms, which opening and every paused edit paid.
@@ -116,7 +119,8 @@ function schedule(now: number) {
   const rate = music.rate;
   // Reset scheduling on start, seek or rate change; loops already running are restarted from here.
   if (!wasPlaying || now < lastTime - 5 || now > lastTime + 500 || rate !== lastRate) {
-    scheduledUpTo = now - 1;
+    scheduledUpTo = (startedFrom ?? now) - 1;
+    startedFrom = null;
     hitsounds.stopLoops();
     for (const s of scheduling.manualHitsounds ? [] : sustains) {
       if (s.start > scheduledUpTo) break;

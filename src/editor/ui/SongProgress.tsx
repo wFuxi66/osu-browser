@@ -71,17 +71,24 @@ export function SongProgress() {
     // Input goes to the .ed-progress wrapper, whose hit area reaches a little above the bar on touch screens.
     const area = canvas.parentElement!;
     let dragging = false;
+    let resume = false;
     const seekTo = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
       music.seek(((e.clientX - r.left) / r.width) * (music.duration || 0));
     };
     const down = (e: PointerEvent) => {
+      // The song waits while the bar is dragged, like the timeline.
+      if (!dragging) resume = music.playing;
+      if (resume) music.pause();
       dragging = true;
       area.setPointerCapture(e.pointerId);
       seekTo(e);
     };
     const move = (e: PointerEvent) => dragging && seekTo(e);
-    const up = () => (dragging = false);
+    const up = () => {
+      if (dragging && resume) void music.play();
+      dragging = false;
+    };
     area.addEventListener('pointerdown', down);
     area.addEventListener('pointermove', move);
     area.addEventListener('pointerup', up);

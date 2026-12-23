@@ -16,6 +16,8 @@ export const reducedMotion = () => typeof matchMedia === 'function' && matchMedi
 /** How long the clock may run ahead of every position the audio element reports before it steps back. */
 const AHEAD_WINDOW_MS = 300;
 const MAX_STEP_BACK_MS = 8;
+/** Chrome reports about 20ms of progress after a seek, then stalls for 40ms before the audio really runs. */
+const START_MS = 50;
 
 // Browsers seek compressed audio only approximately: in VBR mp3s a seek can land a few hundred ms away from
 // the requested time (measured in Edge), which leaves the objects out of sync with the music until the next
@@ -31,6 +33,8 @@ class MusicClock {
   /** How far the clock has been ahead of the element's reports, at least, since `since`. */
   private ahead = { min: Infinity, since: 0 };
   private pausedTime = 0;
+  /** After a seek or play(), the clock doesn't run ahead of the element until the audio is really going (START_MS). */
+  private starting = false;
   private glide: { from: number; start: number } | null = null;
   private listeners = new Set<Listener>();
   duration = 0;
@@ -205,12 +209,22 @@ class MusicClock {
     this.emit();
   }
 
+  /** Playing, but the audio hasn't started moving yet since the last seek or play(). */
+  get waiting(): boolean {
+    return this.playing && this.starting && (this.el.seeking || Math.abs(this.el.currentTime * 1000 - this.anchorAudio) < 1);
+  }
+
   /** Current song time in ms. */
   get time(): number {
     if (!this.playing) return this.pausedTime;
     const now = performance.now();
     const reported = this.el.currentTime * 1000;
-    if (reported !== this.lastReported) {
+    if (this.starting) {
+      const moved = reported - this.anchorAudio;
+      if (this.el.seeking || Math.abs(moved) < START_MS) return this.anchorAudio + Math.max(0, moved) - this.offset;
+      this.starting = false;
+      this.resync();
+    } else if (reported !== this.lastReported) {
       this.lastReported = reported;
       const predicted = this.anchorAudio + (now - this.anchorPerf) * this.el.playbackRate;
       // Re-anchor on each new report, but don't let the clock jump backwards by small jitter.
@@ -255,6 +269,8 @@ class MusicClock {
     if (!this.url) return;
     if (this.pausedTime >= this.duration - 5) this.seek(0);
     this.el.currentTime = Math.max(0, this.pausedTime + this.offset) / 1000;
+    this.resync();
+    this.starting = true;
     const ctx = this.gain?.context;
     if (ctx && ctx.state !== 'running') void (ctx as AudioContext).resume(); // iOS suspends it in the background
     try {
@@ -262,7 +278,6 @@ class MusicClock {
     } catch {
       return;
     }
-    this.resync();
     this.emit();
   }
 
@@ -289,6 +304,7 @@ class MusicClock {
     this.pausedTime = t;
     this.el.currentTime = Math.max(0, t + this.offset) / 1000;
     this.resync();
+    this.starting = true;
     this.emit();
   }
 }

@@ -25,7 +25,7 @@ type Drag =
   | { kind: 'scrub' }
   // A break's start or end edge, kept between `from` and `to` (the surrounding objects and breaks).
   | { kind: 'break'; index: number; edge: 'start' | 'end'; from: number; to: number; moved: boolean }
-  | { kind: 'pan'; x0: number; t0: number; samples: { x: number; t: number }[] };
+  | { kind: 'pan'; x0: number; t0: number; resume: boolean; samples: { x: number; t: number }[] };
 
 /** How fast a flung timeline slows down (ms time constant), and the release speed (px/ms) below which it doesn't fling. */
 const FLING_DECAY_MS = 325;
@@ -291,6 +291,8 @@ export function Timeline() {
         else editor.cancelChange();
       } else if (d.kind === 'box' && d.toggle !== undefined) {
         editor.toggleSelect(d.toggle);
+      } else if (d.kind === 'pan' && d.resume) {
+        void music.play();
       } else if (d.kind === 'pan') {
         const s = d.samples;
         const a = s[0];
@@ -367,7 +369,12 @@ export function Timeline() {
           const grab = timing ? null : hitTest(x, y, (o) => editor.selection.has(o.id));
           if (grab) pressAt(x, y, 0, m, grab);
           else if (grabBreak(x, y)) return;
-          else dragRef.current = { kind: 'pan', x0: x, t0: music.time, samples: [{ x, t: performance.now() }] };
+          else {
+            // The song waits while the strip is held: playing on would pull it away from the finger.
+            const resume = music.playing;
+            if (resume) music.pause();
+            dragRef.current = { kind: 'pan', x0: x, t0: music.time, resume, samples: [{ x, t: performance.now() }] };
+          }
         } else pressAt(x, y, 0, m);
       },
       move: (x) => dragTo(x, touchMods.get().shift),

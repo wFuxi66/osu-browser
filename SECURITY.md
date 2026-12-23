@@ -16,4 +16,4 @@ Beatmaps you open yourself are trusted as much as any file you open: a huge or b
 
 ## How the app is protected
 
-See **Security headers** and **No database** in the README: a strict Content-Security-Policy, encrypted httpOnly cookies instead of a session store, and the `drive.file` scope so the app can only see the files it created in your Drive.
+See **Security headers** and **No database** in [docs/architecture.md](docs/architecture.md): a strict Content-Security-Policy, encrypted httpOnly cookies instead of a session store, and the `drive.file` scope so the app can only see the files it created in your Drive.

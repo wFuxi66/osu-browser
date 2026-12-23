@@ -2,13 +2,13 @@ import { useEffect, useRef } from 'react';
 import { music } from '../../audio/music';
 import { waveformFor, WAVEFORM_BUCKET_MS } from '../../audio/waveform';
 import { comboColourIndex } from '../../osu/processing';
-import { objectEndTime, sliderSpanDuration, snapTime, tickColour, tickDivisorOf } from '../../osu/timing';
+import { beatLengthAt, objectEndTime, pixelsPerBeat, sliderSpanDuration, snapTime, tickColour, tickDivisorOf } from '../../osu/timing';
 import { SAMPLE_SET_NAMES, type HitObject, type Rgb, type SampleSet, type TimingPoint } from '../../osu/types';
 import { comboColours, skins } from '../../skin/skin';
 import { breakRoom, MIN_BREAK } from '../breaks';
 import { onFrame, redrawNext } from '../playback';
 import { drawHitCircle, rgba, shade } from '../render/draw';
-import { editor, shiftObjectTime, snapSliderLength } from '../store';
+import { editor, shiftObjectTime } from '../store';
 import { fmt } from '../../osu/info';
 import { attachTouch, canvasDpr, TAP_SLOP, touchMods, touchedRecently, undoTap } from '../../ui/touch';
 
@@ -259,11 +259,11 @@ export function Timeline() {
         } else if (o.kind === 'slider' && d.original.kind === 'slider') {
           if (bm.general.mode === 1) {
             // Taiko drumrolls: change the length.
-            const span0 = sliderSpanDuration(bm, d.original);
-            const newDur = Math.max(1, target - o.time);
-            o.length = Math.max(1, (d.original.length * newDur) / Math.max(1, span0));
+            // To the nearest tick: times are rounded to 1ms, so rounding down could lose the tick under the cursor.
+            const div = editor.beatDivisor;
+            const ticks = Math.max(1, Math.round(((target - o.time) / o.slides / beatLengthAt(bm, o.time)) * div));
+            o.length = Number(((ticks * pixelsPerBeat(bm, o.time)) / div).toFixed(6));
             o.points = [{ x: o.x + Math.round(o.length), y: o.y }];
-            snapSliderLength(bm, o, editor.beatDivisor);
           } else {
             // Dragging the tail adds/removes repeats, like stable.
             const span = sliderSpanDuration(bm, o);

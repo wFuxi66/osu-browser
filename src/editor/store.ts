@@ -21,7 +21,7 @@ import { skins } from '../skin/skin';
 import { ask } from '../ui/prompt';
 import { touchedRecently } from '../ui/touch';
 import { fitBreaks } from './breaks';
-import { nextPlacementTime, snapSliderLength } from './placement';
+import { nextPlacementTime, snapSliderLength, ticksThatFit } from './placement';
 import { retimeMarkers, retimeObjects, retimer } from './retime';
 
 export type Screen = 'compose' | 'design' | 'timing';
@@ -1186,7 +1186,7 @@ class Editor {
     const sl = s[0];
     const tick = (this.bm.difficulty.sliderMultiplier * 100 * svAt(this.bm, sl.time)) / this.beatDivisor;
     if (tick <= 0) return;
-    const max = Math.max(1, Math.floor((getSliderPath({ ...sl, length: 0 }).rawLength + 0.01) / tick));
+    const max = ticksThatFit(getSliderPath({ ...sl, length: 0 }).rawLength, tick);
     const ticks = Math.min(max, Math.max(1, Math.round(sl.length / tick) + dir));
     const length = Number((ticks * tick).toFixed(6));
     if (length === sl.length) return;

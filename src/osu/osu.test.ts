@@ -136,6 +136,9 @@ describe('timing', () => {
     expect(stepTick(bm, 1000, 4, 1)).toBe(1125);
     expect(stepTick(bm, 1125, 4, -1)).toBe(1000);
     expect(stepTick(bm, 8990, 1, 1)).toBe(9000);
+    // A time rounded to a whole ms counts as on its tick, both ways.
+    expect(stepTick(bm, 1124.4, 4, 1)).toBe(1250);
+    expect(stepTick(bm, 1125.6, 4, -1)).toBe(1000);
   });
   it('computes slider duration from SV', () => {
     const s = bm.hitObjects[1] as Slider;

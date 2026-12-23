@@ -20,7 +20,7 @@ import {
   toScreen,
   type View,
 } from '../render/draw';
-import { sliderFromShape } from '../placement';
+import { sliderFromShape, snapSliderLength } from '../placement';
 import { clampMoveToPlayfield, editor, PLAYFIELD_H, PLAYFIELD_W, transformObjects, translateObject } from '../store';
 import { touchedRecently } from '../../ui/touch';
 import { shortcutOf } from '../keybinds';
@@ -496,12 +496,11 @@ export class StdPlayfield {
       drawHitCircle(ctx, s.x, s.y, r, { r: 200, g: 200, b: 200 }, 0.5, null, false);
     } else if (tool === 'slider') {
       if (placing) {
-        // The preview is the slider as it will be placed: the whole drawn path, at its own length. Stable doesn't
-        // snap a new slider's end to the beat divisor, so neither does the preview.
+        // The preview is the slider as it will be placed: its body stops at the last divisor tick the path reaches.
         const verts = pos ? [...placing.vertices, pos] : placing.vertices;
         const preview = { x: verts[0].x, y: verts[0].y, curveType: autoCurveType(verts), points: verts.slice(1), length: 0, time: placing.time } as Slider;
         if (verts.length > 1) {
-          preview.length = getSliderPath(preview).rawLength;
+          if (getSliderPath(preview).rawLength >= 1) snapSliderLength(editor.bm, preview, editor.beatDivisor);
           drawSliderBody(ctx, getSliderPath(preview).points.map((q) => toScreen(v, q)), r, { r: 180, g: 180, b: 180 }, { r: 255, g: 255, b: 255 }, 0.6, false);
         }
         if (preview.length >= 1) {
@@ -694,7 +693,7 @@ export class StdPlayfield {
         else this.startSpinnerDrag(p);
         return;
       case 'slider':
-        // Desktop: press, drag to the end, release. Touch (and a slider already being placed) taps point by point.
+        // Desktop: press, drag to the end, release; or click point by point, as touch does.
         if (touchedRecently() || editor.placing) this.sliderClick(p);
         else this.startSliderDrag(p);
         return;
@@ -817,8 +816,7 @@ export class StdPlayfield {
       s.x = verts[0].x;
       s.y = verts[0].y;
       s.points = verts.slice(1);
-      // The drag keeps the drawn length: the mapper's end stays where they let go (stable, not the divisor).
-      s.length = getSliderPath({ ...s, length: 0 }).rawLength;
+      refitLength(s);
       d.moved = true;
       editor.touch();
     } else if (d.kind === 'place') {
@@ -837,12 +835,8 @@ export class StdPlayfield {
     if (!d) return;
     if (d.kind === 'place') {
       if (editor.placing?.kind === 'spinner') this.finishSpinnerDrag();
+      // A click without a drag only places the head: more clicks add points and the right button ends it, like stable.
       else if (d.moved) this.finishSlider();
-      // A click with the slider tool places nothing, like stable: a drag makes the slider.
-      else if (editor.placing) {
-        editor.placing = null;
-        editor.emit();
-      }
       return;
     }
     if (d.kind === 'move' || d.kind === 'point' || d.kind === 'transform') {
@@ -888,7 +882,9 @@ export class StdPlayfield {
 
   private rightClick(p: Vec2, v: View, t: number) {
     if (editor.placing?.kind === 'slider') {
-      // Like stable: the right button adds a repeat while a slider is being placed; the left release finishes it.
+      // Like stable, the right button ends a slider placed click by click. While the left one drags it out, whose release
+      // ends it, it adds a repeat instead.
+      if (this.drag?.kind !== 'place' && !touchedRecently()) return this.finishSlider();
       editor.placing.slides += 1;
       editor.emit();
       return;
@@ -960,7 +956,7 @@ export class StdPlayfield {
     this.placeCircle(p ?? this.hover ?? { x: PLAYFIELD_W / 2, y: PLAYFIELD_H / 2 });
   }
 
-  /** Desktop slider tool: the head is where the pointer went down; the drag's end is the tail. */
+  /** Desktop slider tool: the head is where the pointer went down; a drag's end is the tail, a click goes on with sliderClick. */
   private startSliderDrag(p: Vec2) {
     const time = this.placementTime();
     const pos = clampToPlayfield(this.snapHead(p, time));
@@ -1008,20 +1004,19 @@ export class StdPlayfield {
       editor.emit();
       return;
     }
-    const s = sliderFromShape({
+    const shape = {
       id: newObjectId(),
       time: placing.time,
       vertices: placing.vertices,
       slides: placing.slides,
       newCombo: editor.placement.newCombo,
       ...editor.placementSound(),
-    });
+    };
+    const s = sliderFromShape(editor.bm, shape, editor.beatDivisor);
     if (!s) {
       editor.emit();
       return;
     }
-    // No beat snapping here: stable lets a new slider end where the mapper drew it, and AiMod flags it if that's
-    // between two ticks. Timing → Recalculate Slider Lengths does the snapping when asked.
     editor.addObject(s);
     editor.advanceAfterPlace(s);
   }
@@ -1090,7 +1085,7 @@ export class StdPlayfield {
       else if (idx < verts.length - 1) verts.splice(idx, 0, { ...v });
       s.points = verts.slice(1);
       if (s.curveType !== 'B' && s.curveType !== 'L') s.curveType = 'B';
-      s.length = getSliderPath({ ...s, length: 0 }).rawLength;
+      refitLength(s);
     });
   }
 
@@ -1113,7 +1108,7 @@ export class StdPlayfield {
       s.points = verts.slice(1);
       // Like stable, an anchor added to a straight slider makes a perfect curve; a fourth one makes it bezier.
       if (s.curveType !== 'C') s.curveType = verts.length === 3 ? 'P' : 'B';
-      s.length = getSliderPath({ ...s, length: 0 }).rawLength;
+      refitLength(s);
     });
     return true;
   }
@@ -1123,9 +1118,15 @@ export class StdPlayfield {
     editor.commit(() => {
       s.points.splice(idx - 1, 1);
       if (s.curveType === 'P' && s.points.length !== 2) s.curveType = 'B';
-      s.length = getSliderPath({ ...s, length: 0 }).rawLength;
+      refitLength(s);
     });
   }
+}
+
+/** After its points change, a slider reaches as far along the new path as whole divisor ticks allow, like stable. */
+function refitLength(s: Slider) {
+  s.length = 0;
+  snapSliderLength(editor.bm, s, editor.beatDivisor);
 }
 
 function pickEdge(pick: { id: number; edge: number }) {

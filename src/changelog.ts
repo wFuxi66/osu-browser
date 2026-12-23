@@ -2,6 +2,10 @@
 // has that the running one doesn't, so add a line with each change worth telling players about (the build puts
 // this list in the service worker too). Lines are matched by their text: don't reword one that has shipped.
 export const CHANGELOG: string[] = [
+  'Editor: slider ends always land on a beat snap tick again, like stable, when you place a slider or edit its points.',
+  'Editor: place sliders point by point like stable: click the head, click to add points (click the same spot twice for a red one), right-click to finish. Dragging one out still works.',
+  'Editor: placing and seeking no longer get stuck on the same tick at BPMs like 180, where a new circle could replace the last one.',
+  'Taiko editor: drumrolls keep the length you place or drag instead of sometimes losing a tick.',
   "The ranking screen's HP graph now shows for plays that never lost health.",
   "osu!taiko and osu!mania maps are now playable: test them with F5 in the editor or play them from song select, with stable's scoring, local scores, hold notes and F3/F4 mania scroll speed. Keys use stable's defaults and can be rebound in Options; on a phone, tap the drum or the columns.",
   "Editor: File → Open Difficulty → For Reference shows another difficulty of the set faintly behind the one you're editing.",

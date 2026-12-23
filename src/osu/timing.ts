@@ -109,7 +109,9 @@ export function stepTick(bm: Beatmap, time: number, divisor: number, direction: 
   const step = red.beatLength / divisor;
   if (!(step > 0)) return time + direction * 100;
   const idx = (time - red.time) / step;
-  const k = direction > 0 ? Math.floor(idx + 1e-4) + 1 : Math.ceil(idx - 1e-4) - 1;
+  // Objects sit on whole milliseconds, up to 1ms off their tick: that still counts as being on it, or the step wouldn't move.
+  const slack = Math.min(0.25, 1 / step);
+  const k = direction > 0 ? Math.floor(idx + slack) + 1 : Math.ceil(idx - slack) - 1;
   let t = red.time + k * step;
   if (direction > 0) {
     const next = bm.timingPoints.find((tp) => tp.uninherited && tp.time > time + 1);

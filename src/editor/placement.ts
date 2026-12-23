@@ -1,6 +1,6 @@
 // Placement and slider-length helpers (pure, so the editor and the tests share them).
 import { autoCurveType, getSliderPath } from '../osu/curves';
-import { objectEndTime, stepTick, svAt } from '../osu/timing';
+import { objectEndTime, pixelsPerBeat, stepTick } from '../osu/timing';
 import type { Beatmap, HitObject, HitSample, Slider, Vec2 } from '../osu/types';
 
 export interface SliderShape {
@@ -17,11 +17,10 @@ export interface SliderShape {
 }
 
 /**
- * The slider a placement makes. Unlike osu!stable's recalculate command, a freshly placed slider keeps exactly the
- * length of the path that was drawn: its end is often between two beat-divisor ticks, which AiMod flags.
+ * The slider a placement makes, like stable: its body stops at the last beat-divisor tick the drawn path reaches.
  * Returns null when the path is shorter than a pixel (nothing to play).
  */
-export function sliderFromShape(p: SliderShape): Slider | null {
+export function sliderFromShape(bm: Beatmap, p: SliderShape, divisor: number): Slider | null {
   const verts = p.vertices;
   if (verts.length < 2) return null;
   const slides = Math.max(1, Math.round(p.slides));
@@ -43,8 +42,9 @@ export function sliderFromShape(p: SliderShape): Slider | null {
     edgeSounds: Array.from({ length: slides + 1 }, () => p.hitSound),
     edgeSets,
   };
-  s.length = getSliderPath({ ...s, length: 0 }).rawLength;
-  return s.length >= 1 ? s : null;
+  if (getSliderPath(s).rawLength < 1) return null;
+  snapSliderLength(bm, s, divisor);
+  return s;
 }
 
 /**
@@ -61,16 +61,18 @@ export function nextPlacementTime(bm: Beatmap, o: HitObject, divisor: number, ti
   return objectEndTime(bm, o);
 }
 
+/** How many whole divisor ticks of `tick` osu!px fit a path; points are whole osu!px, so one a hair short still fits. */
+export function ticksThatFit(length: number, tick: number): number {
+  return Math.max(1, Math.floor((length + Math.min(1, tick / 2)) / tick));
+}
+
 /**
- * Clamp a slider's length to a whole number of divisor ticks that fits its path. This is stable's "Recalculate
- * slider lengths", the timeline's tail drag and a resnap after timing changes — never a fresh placement, which keeps
- * the length the mapper drew (an unsnapped end, which AiMod then flags).
+ * Clamp a slider's length to a whole number of divisor ticks that fits its path. Like stable, everything that makes or
+ * reshapes a slider goes through this, so its end is always on a tick; a length of 0 means the whole path.
  */
 export function snapSliderLength(bm: Beatmap, s: Slider, divisor: number) {
   const raw = getSliderPath({ ...s, length: 0 }).rawLength;
-  const ppb = bm.difficulty.sliderMultiplier * 100 * svAt(bm, s.time);
-  const tickLen = ppb / divisor;
-  if (tickLen <= 0) return;
-  const ticks = Math.max(1, Math.floor((Math.min(s.length || raw, raw) + 0.01) / tickLen));
-  s.length = Number((ticks * tickLen).toFixed(6));
+  const tick = pixelsPerBeat(bm, s.time) / divisor;
+  if (tick <= 0) return;
+  s.length = Number((ticksThatFit(Math.min(s.length || raw, raw), tick) * tick).toFixed(6));
 }

@@ -20,7 +20,7 @@ import { defaultSample, newObjectId, type HitObject, type Rgb, type Slider } fro
 import { comboColours } from '../../skin/skin';
 import { touchedRecently } from '../../ui/touch';
 import { rgba, shade } from '../render/draw';
-import { editor, shiftObjectTime, translateObject } from '../store';
+import { editor, shiftObjectTime, snapSliderLength, translateObject } from '../store';
 import { rightClickObject } from './objectMenu';
 import { drawBeatLines } from './scrolling';
 import { distanceSnapActive, expectedDistance, gridSnapActive, type Modifiers } from './snapping';
@@ -494,7 +494,7 @@ export class CatchMode implements PlayfieldMode {
       const a = handles[k - 1];
       const b = handles[k];
       handles.splice(k, 0, { time, x: a.x + ((b.x - a.x) * (time - a.time)) / (b.time - a.time), down: b.down });
-      editor.commit(() => setStreamHandles(s, handles, vel));
+      editor.commit(() => reshapeStream(s, handles, vel));
       return true;
     }
     if (button === 2) {
@@ -532,7 +532,7 @@ export class CatchMode implements PlayfieldMode {
     const twin = twinOf(s, index);
     if (index === 0 || handles.length - (twin >= 0 ? 2 : 1) < 2) return;
     handles.splice(twin >= 0 ? Math.min(index, twin) : index, twin >= 0 ? 2 : 1);
-    editor.commit(() => setStreamHandles(s, handles, vel));
+    editor.commit(() => reshapeStream(s, handles, vel));
   }
 
   /** A red anchor (two points in the same place) becomes one curve point, and the other way round. */
@@ -546,7 +546,7 @@ export class CatchMode implements PlayfieldMode {
     editor.commit(() => {
       // A straight stream with a curve point would draw no curve, so it becomes bezier, like stable.
       if (twin >= 0 && s.curveType === 'L') s.curveType = 'B';
-      setStreamHandles(s, handles, vel);
+      reshapeStream(s, handles, vel);
     });
   }
 
@@ -677,7 +677,7 @@ export class CatchMode implements PlayfieldMode {
       const time = Math.min(next?.time ?? Infinity, Math.max(prev?.time ?? -Infinity, Math.round(editor.snap(this.timeAtY(y, t)))));
       const nx = Math.round(Math.max(0, Math.min(CATCH_WIDTH, this.gridX(this.osuX(x)))));
       for (const i of [d.index, d.twin]) if (i >= 0) h[i] = { ...h[i], time, x: nx };
-      setStreamHandles(d.stream, h, d.vel);
+      reshapeStream(d.stream, h, d.vel);
       d.moved = true;
       editor.touch();
     }
@@ -735,6 +735,12 @@ export class CatchMode implements PlayfieldMode {
   commitPlacement() {
     if (this.stream) this.finishStream();
   }
+}
+
+/** setStreamHandles, with a curve's end on a divisor tick; a straight stream already ends at its last handle's time. */
+function reshapeStream(s: Slider, handles: StreamHandle[], vel: number) {
+  setStreamHandles(s, handles, vel);
+  if (s.curveType !== 'L') snapSliderLength(editor.bm, s, editor.beatDivisor);
 }
 
 /** The index of a control point's red-anchor twin (the same point repeated next to it), or -1. */

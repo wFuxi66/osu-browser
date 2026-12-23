@@ -6,11 +6,12 @@ import { beatLengthAt, objectEndTime, pixelsPerBeat, sliderSpanDuration, snapTim
 import { SAMPLE_SET_NAMES, type HitObject, type Rgb, type SampleSet, type TimingPoint } from '../../osu/types';
 import { comboColours, skins } from '../../skin/skin';
 import { breakRoom, MIN_BREAK } from '../breaks';
-import { onFrame, redrawNext } from '../playback';
+import { onFrame } from '../playback';
+import { fitCanvas } from './fitCanvas';
 import { drawHitCircle, rgba, shade } from '../render/draw';
 import { editor, shiftObjectTime } from '../store';
 import { fmt } from '../../osu/info';
-import { attachTouch, canvasDpr, TAP_SLOP, touchMods, touchedRecently, undoTap } from '../../ui/touch';
+import { attachTouch, TAP_SLOP, touchMods, touchedRecently, undoTap } from '../../ui/touch';
 
 /** Object row geometry as fractions of the timeline height. */
 const OBJ_R = 0.32;
@@ -41,16 +42,7 @@ export function Timeline() {
     const ctx = canvas.getContext('2d')!;
     let w = 0;
     let h = 0;
-    const ro = new ResizeObserver(() => {
-      const dpr = canvasDpr();
-      w = canvas.clientWidth;
-      h = canvas.clientHeight;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      redrawNext();
-    });
-    ro.observe(canvas);
+    const ro = fitCanvas(canvas, ctx, (cw, ch) => ([w, h] = [cw, ch]));
 
     const off = onFrame((t) => {
       if (!editor.hasProject || w === 0) return;
@@ -185,8 +177,9 @@ export function Timeline() {
       const alreadySelected = editor.selection.has(hit.obj.id);
       if (!alreadySelected) editor.select([hit.obj.id]);
       // Clicking an edge of an already selected slider targets that edge for hitsounding.
-      if (alreadySelected && hit.obj.kind === 'slider' && hit.edge !== undefined && editor.selection.size === 1) {
-        editor.selectedEdge = { id: hit.obj.id, edge: hit.edge };
+      // Clicking its body targets the whole slider again.
+      if (alreadySelected && hit.obj.kind === 'slider' && editor.selection.size === 1) {
+        editor.selectedEdge = hit.edge === undefined ? null : { id: hit.obj.id, edge: hit.edge };
         editor.emit();
       }
       if (editor.locked) return;

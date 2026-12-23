@@ -105,8 +105,9 @@ class StoryboardRuntime {
     const name = [...p.files.keys()].find((n) => n.toLowerCase() === defaultOsbName(bm).toLowerCase()) ?? [...p.files.keys()].find((n) => n.toLowerCase().endsWith('.osb'));
     this.osbName = name ?? defaultOsbName(bm);
     const blob = name ? p.files.get(name)! : null;
-    if (blob !== this.osbBlob && blob !== this.osbLoading) {
+    if (blob !== this.osbBlob && (!blob || blob !== this.osbLoading)) {
       if (!blob) {
+        this.osbLoading = null;
         this.osbBlob = null;
         this.osb = { elements: [], extra: [] };
         this.rev++;

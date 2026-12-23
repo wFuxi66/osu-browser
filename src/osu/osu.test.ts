@@ -193,3 +193,25 @@ describe('processing', () => {
     expect(p.info.get(bm.hitObjects[0].id)!.stackHeight).toBe(1);
   });
 });
+
+describe('reversing a bezier whose points run past its length', () => {
+  it('keeps its shape', async () => {
+    const { clipBezier, computeRawPath, dist } = await import('./curves');
+    const verts = [{ x: 50, y: 300 }, { x: 120, y: 60 }, { x: 120, y: 60 }, { x: 200, y: 380 }, { x: 330, y: 20 }, { x: 420, y: 260 }];
+    const whole = computeRawPath('B', verts);
+    const full = whole.reduce((n, p, i) => (i ? n + dist(p, whole[i - 1]) : 0), 0);
+    const clipped = clipBezier(verts, full - 60);
+    const path = computeRawPath('B', clipped);
+    expect(path.reduce((n, p, i) => (i ? n + dist(p, path[i - 1]) : 0), 0)).toBeCloseTo(full - 60, -1);
+    // Every point of the clipped curve lies on the original one.
+    const off = Math.max(...path.map((p) => Math.min(...whole.slice(1).map((b, i) => {
+      const a = whole[i];
+      const l = dist(a, b) ** 2 || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l));
+      return dist(p, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }))));
+    expect(off).toBeLessThan(1.5);
+    // Nothing to clip: the points stay as they are.
+    expect(clipBezier(verts, full + 5)).toEqual(verts);
+  });
+});

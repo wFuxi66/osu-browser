@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { hitsounds } from '../audio/hitsounds';
 import { GLIDE_MS, glideLeft, music, reducedMotion } from '../audio/music';
-import { getSliderPath, sliderVertices } from '../osu/curves';
+import { getSliderPath, sliderVertices, clipBezier } from '../osu/curves';
 import { timeOffset } from '../osu/difficulty/objects';
 import { processBeatmap, type ProcessedBeatmap } from '../osu/processing';
 import { objectEndTime, redLineAt, snapTime, sortTimingPoints, stepTick, controlPointAt, beatLengthAt, svAt } from '../osu/timing';
@@ -20,7 +20,7 @@ import { cloud } from '../project/cloud';
 import { skins } from '../skin/skin';
 import { ask } from '../ui/prompt';
 import { touchedRecently } from '../ui/touch';
-import { fitBreaks } from './breaks';
+import { breakAt, fitBreaks } from './breaks';
 import { nextPlacementTime, snapSliderLength, ticksThatFit } from './placement';
 import { retimeMarkers, retimeObjects, retimer } from './retime';
 
@@ -90,6 +90,9 @@ export const PLAYFIELD_W = 512;
 export const PLAYFIELD_H = 384;
 export const GRID_SIZES = [4, 8, 16, 32];
 
+/** Stands in for the last processed map to give every object a stack height of 0 (View → Stacking off). */
+const UNSTACKED: Pick<ProcessedBeatmap, 'info'> = { info: new Map() };
+
 class Editor {
   project: Project | null = null;
   diffIndex = 0;
@@ -114,7 +117,7 @@ class Editor {
   liveMapping = false;
   /** File → Open Difficulty → For Reference: the difficulty drawn faintly behind this one. Never saved into the map. */
   referenceId: string | null = null;
-  private referenceCache: { bm: Beatmap; processed: ProcessedBeatmap } | null = null;
+  private referenceCache: { bm: Beatmap; stacking: boolean; processed: ProcessedBeatmap } | null = null;
   /** Timing tab: "Move already placed notes when changing the offset/BPM". */
   moveNotesWithTiming = true;
 
@@ -124,7 +127,7 @@ class Editor {
   private undoStack: Beatmap[] = [];
   private redoStack: Beatmap[] = [];
   private savedSnapshot: Beatmap | null = null;
-  private processedCache: { rev: number; value: ProcessedBeatmap } | null = null;
+  private processedCache: { rev: number; stacking: boolean; value: ProcessedBeatmap } | null = null;
   /** How `processed` keeps up while a continuous change is open (see beginChange). */
   private changeMode: 'cheap' | 'freeze' = 'cheap';
   private clipboard: HitObject[] = [];
@@ -153,10 +156,13 @@ class Editor {
    * Ending the change recomputes everything once.
    */
   get processed(): ProcessedBeatmap {
-    if (this.processedCache && this.processedCache.rev === this.contentRev) return this.processedCache.value;
-    const prev = this.processedCache?.value;
-    const value = this.changeOpen && this.changeMode === 'freeze' && prev ? prev : processBeatmap(this.bm, this.changeOpen ? prev : undefined);
-    this.processedCache = { rev: this.contentRev, value };
+    const { stacking } = this.prefs;
+    const cache = this.processedCache?.stacking === stacking ? this.processedCache : null;
+    if (cache?.rev === this.contentRev) return cache.value;
+    const prev = cache?.value;
+    const carry = !stacking ? UNSTACKED : this.changeOpen ? prev : undefined;
+    const value = this.changeOpen && this.changeMode === 'freeze' && prev ? prev : processBeatmap(this.bm, carry);
+    this.processedCache = { rev: this.contentRev, stacking, value };
     return value;
   }
 
@@ -164,7 +170,10 @@ class Editor {
   get reference(): { bm: Beatmap; processed: ProcessedBeatmap } | null {
     const d = this.referenceId ? this.project?.difficulties.find((x) => x.id === this.referenceId) : undefined;
     if (!d || d === this.project!.difficulties[this.diffIndex]) return null;
-    if (this.referenceCache?.bm !== d.beatmap) this.referenceCache = { bm: d.beatmap, processed: processBeatmap(d.beatmap) };
+    const { stacking } = this.prefs;
+    if (this.referenceCache?.bm !== d.beatmap || this.referenceCache.stacking !== stacking) {
+      this.referenceCache = { bm: d.beatmap, stacking, processed: processBeatmap(d.beatmap, stacking ? undefined : UNSTACKED) };
+    }
     return this.referenceCache;
   }
 
@@ -326,6 +335,7 @@ class Editor {
 
   /** Esc / File → Exit: back to song select, asking to save first if there are unsaved changes. */
   async exitEditor() {
+    this.endChange(); // a drag still held counts as an edit to ask about
     if (await this.resolveUnsaved()) this.closeProject();
   }
 
@@ -688,6 +698,12 @@ class Editor {
   }
 
   undo() {
+    // Half-way through placing, it takes back the last point, not something placed before.
+    if (this.placing) {
+      if (this.placing.kind === 'slider' && this.placing.vertices.length > 1) this.placing.vertices.pop();
+      else this.placing = null;
+      return this.emit();
+    }
     const prev = this.undoStack.pop();
     if (!prev || !this.project) return;
     this.redoStack.push(cloneBeatmap(this.bm));
@@ -706,7 +722,7 @@ class Editor {
   }
 
   get canUndo() {
-    return this.undoStack.length > 0;
+    return !!this.placing || this.undoStack.length > 0;
   }
   get canRedo() {
     return this.redoStack.length > 0;
@@ -1212,15 +1228,18 @@ class Editor {
       return o;
     });
     this.commit((bm) => bm.hitObjects.push(...pasted));
+    this.tool = 'select';
     this.select(pasted.map((o) => o.id));
   }
 
-  /** Ctrl+D: duplicate the selection one measure later. */
+  /** Ctrl+D: duplicate the selection one measure later, or as many as it takes to clear its own end. */
   cloneSelection() {
     const sel = this.selectedObjects;
     if (!sel.length) return;
     const red = redLineAt(this.bm, sel[0].time);
-    const delta = Math.round(red.beatLength * red.meter);
+    const measure = red.beatLength * red.meter;
+    const length = Math.max(...sel.map((o) => objectEndTime(this.bm, o))) - sel[0].time;
+    const delta = Math.round(measure * (Math.floor((length + 1) / measure) + 1));
     const copies = structuredClone(sel).map((o) => {
       o.id = newObjectId();
       shiftObjectTime(o, delta);
@@ -1321,9 +1340,22 @@ class Editor {
     });
   }
 
+  /** Removes the nearest bookmark, if it's less than 2 seconds away, like stable. */
   removeBookmark(time = Math.round(music.time)) {
+    const away = (b: number) => Math.abs(b - time);
+    const near = this.bm.editor.bookmarks.reduce((a, b) => (away(b) < away(a) ? b : a), Infinity);
+    if (away(near) >= 2000) return;
     this.commit((bm) => {
-      bm.editor.bookmarks = bm.editor.bookmarks.filter((b) => Math.abs(b - time) > 100);
+      bm.editor.bookmarks = bm.editor.bookmarks.filter((b) => b !== near);
+    });
+  }
+
+  /** Puts a break around the current time, taking the place of any it overlaps. */
+  insertBreak() {
+    const br = breakAt(this.bm, music.time);
+    if (!br) return this.toast('There is no room for a break here.', 'error');
+    this.commit((b) => {
+      b.events.breaks = [...b.events.breaks.filter((x) => x.end < br.start || x.start > br.end), br].sort((x, y) => x.start - y.start);
     });
   }
 }
@@ -1400,9 +1432,10 @@ function fitInPlayfield(objs: HitObject[]) {
 
 export function reverseSliderPath(s: Slider) {
   const path = getSliderPath(s);
-  const verts = sliderVertices(s);
+  let verts = sliderVertices(s);
   // Pin the last control point to the actual (clipped) end so the reversed slider starts where this one ended.
   const end = path.positionAt(1);
+  if (s.curveType === 'B') verts = clipBezier(verts, s.length);
   verts[verts.length - 1] = { x: Math.round(end.x), y: Math.round(end.y) };
   verts.reverse();
   s.x = verts[0].x;

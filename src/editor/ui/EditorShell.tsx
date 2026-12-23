@@ -4,7 +4,6 @@ import { sliderEndPosition } from '../../osu/curves';
 import { fmt } from '../../osu/info';
 import { objectEndTime, pixelsPerBeat, svAt } from '../../osu/timing';
 import { SAMPLE_SET_NAMES, type HitObject, type SampleSet, type Vec2 } from '../../osu/types';
-import { breakAt } from '../breaks';
 import { onFrame } from '../playback';
 import { expectedDistance } from '../playfield/snapping';
 import { DIVISORS } from '../shortcuts';
@@ -12,17 +11,19 @@ import { editor, formatTimestamp, useEditor, type Tool } from '../store';
 import { Dialogs } from './dialogs/Dialogs';
 import { DesignScreen, DesignTimeline, DesignTopRight } from './DesignScreen';
 import {
-  CircleIcon, ClapIcon, DistanceSnapIcon, FinishIcon, GridSnapIcon, LockIcon, MinusIcon, NewComboIcon, PauseIcon,
-  PlayIcon, PlusIcon, SelectIcon, SliderIcon, SpinnerIcon, StopIcon, TestIcon, WhistleIcon,
+  BackIcon, CircleIcon, ClapIcon, DistanceSnapIcon, ExitIcon, FinishIcon, GridSnapIcon, LockIcon, MinusIcon, NewComboIcon, PauseIcon,
+  PlayIcon, PlusIcon, RedoIcon, SaveIcon, SelectIcon, SliderIcon, SpinnerIcon, StopIcon, TestIcon, UndoIcon, WhistleIcon,
 } from './icons';
 import { MenuBar, PhoneMenu } from './MenuBar';
-import { activePlayfield, Playfield } from './Playfield';
+import { activePlayfield } from './menuState';
+import { Playfield } from './Playfield';
 import { SongProgress } from './SongProgress';
 import { Timeline } from './Timeline';
-import { TouchBar } from './TouchBar';
+import { AutoAdvance, ContextBar, JogStrip, NodeMenuPopup, PlayButton, TouchBar } from './TouchBar';
 import { TimingScreen, TimingTopRight } from './TimingScreen';
 import { StageBackground } from './StageBackground';
 import { shortcutOf } from '../keybinds';
+import { design } from '../storyboard/design';
 import { usePhone, useTouch, useTouchMods } from '../../ui/touch';
 import { inputBox } from '../../ui/prompt';
 
@@ -39,16 +40,9 @@ export function EditorShell() {
         {ed.screen === 'timing' && <TimingScreen />}
         {ed.screen === 'design' && <DesignScreen />}
         <TopPanel />
-        {ed.screen === 'compose' && (
-          <>
-            <ComposeLeft />
-            <ComposeRight />
-            <TouchBar />
-            {phone && <PositionReadout />}
-          </>
-        )}
-        {(ed.screen === 'compose' || (ed.screen === 'timing' && !phone)) && <Tip />}
-        <BottomBar />
+        {ed.screen === 'compose' && (phone ? <PhoneCompose /> : <><ComposeLeft /><ComposeRight /><TouchBar /></>)}
+        {!phone && ed.screen !== 'design' && <Tip />}
+        {!(phone && ed.screen === 'compose') && <BottomBar />}
       </div>
       <Dialogs />
     </div>
@@ -63,11 +57,23 @@ function TopPanel() {
   const phone = usePhone();
   return (
     <div className="ed-top">
-      {!phone && <ScreenTabs />}
-      {phone ? <PhoneMenu /> : <ZoomButtons />}
+      {phone ? (
+        <div className="ed-phone-corner">
+          <button className="ed-phone-back" onClick={() => void ed.exitEditor()} title="Exit to song select" aria-label="Exit to song select"><BackIcon /><span>Exit</span></button>
+          <PhoneMenu />
+        </div>
+      ) : (
+        <>
+          <div className="ed-row">
+            <ScreenTabs />
+            <QuickBar />
+          </div>
+          <ZoomButtons />
+        </>
+      )}
       <div className="ed-timeline">{ed.screen === 'design' ? <DesignTimeline /> : <Timeline />}</div>
       <div className="ed-top-right">
-        {ed.screen === 'compose' && <ComposeTopRight />}
+        {ed.screen === 'compose' && (phone ? <div className="ed-quick"><UndoButtons /><SaveButton /></div> : <ComposeTopRight />)}
         {ed.screen === 'timing' && <TimingTopRight />}
         {ed.screen === 'design' && <DesignTopRight />}
       </div>
@@ -90,6 +96,37 @@ function ScreenTabs() {
   );
 }
 
+/** Undo and redo for the screen you're on: Design keeps its own history. */
+function UndoButtons() {
+  const ed = useEditor();
+  const on = ed.screen === 'design' ? design : ed;
+  const key = (id: string) => shortcutOf(id, ed.prefs.keybinds);
+  return (
+    <>
+      <button onClick={() => on.undo()} disabled={!on.canUndo} title={`Undo (${key('undo')})`} aria-label="Undo"><UndoIcon /></button>
+      <button onClick={() => on.redo()} disabled={!on.canRedo} title={`Redo (${key('redo')})`} aria-label="Redo"><RedoIcon /></button>
+    </>
+  );
+}
+
+/** Lit while there are unsaved changes: nothing saves by itself. */
+function SaveButton() {
+  const ed = useEditor();
+  return <button className={ed.dirty ? 'lit' : ''} onClick={() => void ed.save()} title={`Save (${shortcutOf('save', ed.prefs.keybinds)})${ed.dirty ? ': there are unsaved changes' : ''}`} aria-label="Save"><SaveIcon /></button>;
+}
+
+/** What a mapper reaches for all the time, always one click away (stable keeps these in its menus). */
+function QuickBar() {
+  const ed = useEditor();
+  return (
+    <div className="ed-quick">
+      <UndoButtons />
+      <SaveButton />
+      <button onClick={() => void ed.exitEditor()} title="Exit to song select (Esc)" aria-label="Exit to song select"><ExitIcon /></button>
+    </div>
+  );
+}
+
 function ZoomButtons() {
   const ed = useEditor();
   const set = (v: number) => ed.setTimelineZoom(v, true);
@@ -104,24 +141,14 @@ function ZoomButtons() {
 
 function ComposeTopRight() {
   const ed = useEditor();
-  const insertBreak = () => {
-    const br = breakAt(ed.bm, music.time);
-    if (!br) return ed.toast('There is no room for a break here.', 'error');
-    ed.commit((b) => {
-      b.events.breaks = b.events.breaks.filter((x) => x.end < br.start || x.start > br.end);
-      b.events.breaks.push(br);
-      b.events.breaks.sort((x, y) => x.start - y.start);
-    });
-  };
-  const phone = usePhone();
   const alt = useAltHeld();
   const mode = ed.bm.general.mode;
   return (
     <>
       {/* Like stable, holding Alt swaps the divisor slider for the distance spacing one. */}
       {alt && (mode === 0 || mode === 2) ? <DistanceSpacing /> : <BeatSnapDivisor />}
-      <button className="ed-insert-break" onClick={insertBreak}>{phone ? 'Insert Break' : 'Insert Break Time'}</button>
-      {!phone && <PositionReadout />}
+      <button className="ed-insert-break" onClick={() => ed.insertBreak()}>Insert Break Time</button>
+      <PositionReadout />
     </>
   );
 }
@@ -148,7 +175,8 @@ function useAltHeld() {
 /** "Beat Snap Divisor:" slider with stable's 1/1 … 1/16 stops. */
 function BeatSnapDivisor() {
   const ed = useEditor();
-  const i = Math.max(0, DIVISORS.indexOf(ed.beatDivisor));
+  // 1/5, 1/7 and 1/9 (Shift + the number) sit on the stop below them.
+  const i = Math.max(0, DIVISORS.findLastIndex((d) => d <= ed.beatDivisor));
   return (
     <SnapSlider
       label="Beat Snap Divisor:"
@@ -241,8 +269,10 @@ function PositionReadout() {
           lines.push(c ? `x:${Math.round(c.x)} y:${Math.round(c.y)}` : '');
           el.classList.remove('selected');
         }
-        const text = lines.join('\n');
-        if (el.textContent !== text) el.textContent = text;
+        const [pos, rest] = [...el.children];
+        const more = lines.slice(1).join('\n');
+        if (pos.textContent !== lines[0]) pos.textContent = lines[0];
+        if (rest.textContent !== more) rest.textContent = more;
       }),
     [],
   );
@@ -255,12 +285,19 @@ function PositionReadout() {
     const [x, y] = (r ?? '').split(/[\s,;]+/).filter(Boolean).map(Number);
     if (Number.isFinite(x) && Number.isFinite(y)) editor.nudgePosition(Math.round(x) - o.x, Math.round(y) - o.y);
   };
-  return <div className="ed-position" ref={ref} onClick={() => void edit()} />;
+  return (
+    <div className="ed-position" ref={ref}>
+      <div onClick={() => void edit()} />
+      <div />
+    </div>
+  );
 }
 
 // ------------------------------------------------------------------ compose side panels
 
 const TOOL_ICONS: Record<Tool, () => ReactNode> = { select: SelectIcon, circle: CircleIcon, slider: SliderIcon, spinner: SpinnerIcon };
+
+const TOOLS = (mode: number): Tool[] => (mode === 3 ? ['select', 'circle', 'slider'] : ['select', 'circle', 'slider', 'spinner']);
 
 function toolLabel(mode: number, t: Tool): string {
   if (mode === 3) return { select: 'Select', circle: 'Note', slider: 'Hold', spinner: '' }[t];
@@ -283,14 +320,13 @@ function SampleDropdown({ label, value, onChange }: { label: string; value: numb
 function ComposeLeft() {
   const ed = useEditor();
   const mode = ed.bm.general.mode;
-  const tools: Tool[] = mode === 3 ? ['select', 'circle', 'slider'] : ['select', 'circle', 'slider', 'spinner'];
   const s = ed.selectionHitsoundState();
   return (
     <div className="ed-left">
       <SampleDropdown label="Sampleset" value={s.normalSet} onChange={(v) => ed.setSampleSet('normal', v)} />
       <SampleDropdown label="Additions" value={s.additionSet} onChange={(v) => ed.setSampleSet('addition', v)} />
       <div className="ed-tools">
-        {tools.map((t, i) => {
+        {TOOLS(mode).map((t, i) => {
           const Icon = TOOL_ICONS[t];
           return (
             <button key={t} className={`ed-tool ${ed.tool === t ? 'active' : ''}`} onClick={() => ed.setTool(t)} title={`${toolLabel(mode, t)} (${i + 1})`}>
@@ -320,20 +356,97 @@ function ComposeRight() {
   const mode = ed.bm.general.mode;
   // No hover tooltips on a phone: the distance snap button shows its spacing instead of "Snap".
   const touch = useTouch();
-  // Phone: one short label each, so all of them fit the column without scrolling.
-  const phone = usePhone();
   const ds = `${fmt(ed.bm.editor.distanceSpacing, 2)}x`;
   return (
     <div className="ed-right">
-      {mode !== 3 && <Toggle on={s.newCombo} onClick={() => ed.toggleNewCombo()} top={phone ? 'Combo' : 'New'} bottom={phone ? undefined : 'Combo'} icon={<NewComboIcon />} title="New Combo (Q)" />}
+      {mode !== 3 && <Toggle on={s.newCombo} onClick={() => ed.toggleNewCombo()} top="New" bottom="Combo" icon={<NewComboIcon />} title="New Combo (Q)" />}
       <Toggle on={s.whistle} onClick={() => ed.toggleAddition(2)} top="Whistle" icon={<WhistleIcon />} title="Whistle (W)" />
       <Toggle on={s.finish} onClick={() => ed.toggleAddition(4)} top="Finish" icon={<FinishIcon />} title="Finish (E)" />
       <Toggle on={s.clap} onClick={() => ed.toggleAddition(8)} top="Clap" icon={<ClapIcon />} title="Clap (R)" />
-      {mode === 0 && <Toggle on={ed.prefs.gridSnap} onClick={() => { ed.setPrefs({ gridSnap: !ed.prefs.gridSnap }); }} top="Grid" bottom={phone ? undefined : 'Snap'} icon={<GridSnapIcon />} title="Grid Snap (T, hold Shift to toggle)" />}
-      {(mode === 0 || mode === 2) && <Toggle on={ed.prefs.distanceSnap} onClick={() => { ed.setPrefs({ distanceSnap: !ed.prefs.distanceSnap }); }} top={phone ? ds : 'Distance'} bottom={phone ? undefined : touch ? ds : 'Snap'} icon={<DistanceSnapIcon />} title={`Distance Snap (Y, hold Alt to toggle) · ${fmt(ed.bm.editor.distanceSpacing, 2)}x (Alt + wheel)`} />}
-      {/* Phone: Lock Notes moves to the touch bar's "…" sheet, so the other toggles get finger-sized. */}
-      {!phone && <Toggle on={ed.locked} onClick={() => { ed.locked = !ed.locked; ed.emit(); }} top="Lock" bottom="Notes" icon={<LockIcon />} title="Lock Notes (L)" />}
+      {mode === 0 && <Toggle on={ed.prefs.gridSnap} onClick={() => { ed.setPrefs({ gridSnap: !ed.prefs.gridSnap }); }} top="Grid" bottom="Snap" icon={<GridSnapIcon />} title="Grid Snap (T, hold Shift to toggle)" />}
+      {(mode === 0 || mode === 2) && <Toggle on={ed.prefs.distanceSnap} onClick={() => { ed.setPrefs({ distanceSnap: !ed.prefs.distanceSnap }); }} top="Distance" bottom={touch ? ds : 'Snap'} icon={<DistanceSnapIcon />} title={`Distance Snap (Y, hold Alt to toggle) · ${fmt(ed.bm.editor.distanceSpacing, 2)}x (Alt + wheel)`} />}
+      <Toggle on={ed.locked} onClick={() => { ed.locked = !ed.locked; ed.emit(); }} top="Lock" bottom="Notes" icon={<LockIcon />} title="Lock Notes (L)" />
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ phone
+
+/**
+ * Mapping on a phone held sideways. Height is what limits the playfield there, so nothing sits above or below it but
+ * the timeline: time and tools are on the left, what applies to the next object or the selection on the right, and
+ * the rest in the toolbox.
+ */
+function PhoneCompose() {
+  const ed = useEditor();
+  const [song, setSong] = useState(false);
+  const time = useRef<HTMLButtonElement>(null);
+  useEffect(() => onFrame((t) => void (time.current && (time.current.textContent = formatTimestamp(t)))), []);
+  const mode = ed.bm.general.mode;
+  const s = ed.selectionHitsoundState();
+  const placing = ed.tool !== 'select';
+  const snap = placing && (mode === 0 || mode === 2);
+  const spacing = (d: number) => {
+    if (!ed.prefs.distanceSnap) ed.setPrefs({ distanceSnap: true });
+    ed.setDistanceSpacing(ed.bm.editor.distanceSpacing + d);
+  };
+  return (
+    <>
+      <div className="ph-side left">
+        <div className="ph-col">
+          {TOOLS(mode).map((t) => {
+            const Icon = TOOL_ICONS[t];
+            return <button key={t} className={`ed-tool ${ed.tool === t ? 'active' : ''}`} onClick={() => ed.setTool(t)} aria-label={toolLabel(mode, t)}><Icon /></button>;
+          })}
+          <button className="ed-tool" onClick={() => { music.pause(); ed.openDialog('test'); }} aria-label="Test play"><TestIcon />Test</button>
+        </div>
+        <div className="ph-col">
+          <select className="ph-divisor" value={ed.beatDivisor} onChange={(e) => ed.setBeatDivisor(Number(e.target.value))} aria-label="Beat snap divisor">
+            {[...new Set([...DIVISORS, ed.beatDivisor])].sort((a, b) => a - b).map((d) => <option key={d} value={d}>1/{d}</option>)}
+          </select>
+          <JogStrip />
+          <PlayButton />
+          <button className="ph-time" ref={time} onClick={() => setSong(!song)} title="Show the song bar" />
+        </div>
+      </div>
+      <div className="ph-side right">
+        <ContextBar>
+          {(placing || ed.selection.size > 0) && (
+            <>
+              <SampleDropdown label="Sampleset" value={s.normalSet} onChange={(v) => ed.setSampleSet('normal', v)} />
+              <SampleDropdown label="Additions" value={s.additionSet} onChange={(v) => ed.setSampleSet('addition', v)} />
+            </>
+          )}
+          {placing && <AutoAdvance />}
+          {snap && (
+            <>
+              <button onClick={() => spacing(-0.1)}>Spacing −</button>
+              <button onClick={() => spacing(0.1)}>Spacing +</button>
+            </>
+          )}
+        </ContextBar>
+        {(placing || ed.selection.size > 0) && (
+          <div className="ph-col">
+            {mode !== 3 && <Toggle on={s.newCombo} onClick={() => ed.toggleNewCombo()} top="Combo" icon={<NewComboIcon />} title="New Combo" />}
+            <Toggle on={s.whistle} onClick={() => ed.toggleAddition(2)} top="Whistle" icon={<WhistleIcon />} title="Whistle" />
+            <Toggle on={s.finish} onClick={() => ed.toggleAddition(4)} top="Finish" icon={<FinishIcon />} title="Finish" />
+            <Toggle on={s.clap} onClick={() => ed.toggleAddition(8)} top="Clap" icon={<ClapIcon />} title="Clap" />
+            {snap && <Toggle on={ed.prefs.distanceSnap} onClick={() => ed.setPrefs({ distanceSnap: !ed.prefs.distanceSnap })} top={`${fmt(ed.bm.editor.distanceSpacing, 2)}x`} icon={<DistanceSnapIcon />} title="Distance Snap" />}
+          </div>
+        )}
+      </div>
+      <NodeMenuPopup />
+      {song && (
+        <div className="ed-bottom ph-song">
+          <TimeDisplay />
+          <div className="ed-progress"><SongProgress /></div>
+          <div className="ed-transport">
+            <SpeedButton />
+            <button onClick={() => setSong(false)} aria-label="Close the song bar">✕</button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -341,7 +454,7 @@ function ComposeRight() {
 
 const TIPS = [
   'Esc goes back to song select. If you have unsaved changes, you are asked whether to save them first.',
-  'Nothing saves automatically: press Ctrl+S to save. If you are logged in, saving also syncs the map to your account.',
+  'Nothing saves automatically: press Ctrl+S or the save button, which turns yellow while there are unsaved changes. If you are logged in, saving also syncs the map to your account.',
   'When copying objects (Ctrl+C), the clipboard will contain the current time location and combo numbers of selected objects. This is especially useful for writing map feedback!',
   'Distance snap is a handy tool for precise spacing calculations. Hold the “Alt” key to toggle it.',
   'Try synchronizing the most important sounds in a song to clicks in gameplay. This is especially important when deciding slider rhythms!',
@@ -356,14 +469,13 @@ const TIPS = [
 
 // Touch screens get these instead: the gestures that stand in for the mouse and keys.
 const TOUCH_TIPS = [
-  'Hold an object for its menu: new combo, copy, cut or delete.',
+  'Hold an object to add it to the selection or take it out, on the playfield or the timeline. Keep holding and drag to select more.',
   'Tap with two fingers to undo, with three to redo.',
   'Pinch the playfield to change the distance spacing, or the timeline to zoom it.',
   'Swipe with two fingers to seek. The jog strip steps one beat tick at a time.',
   'While placing a slider, double tap to make the last node red; +Repeat adds a repeat.',
   'Tap a node of a selected slider to make it red or delete it. Hold the slider to add a node.',
-  'The … button holds Ctrl (multi-select), Alt (distance snap) and Shift down until you tap them again.',
-  'Nothing saves automatically: save from the File menu, or with the Save button on a phone.',
+  'Nothing saves automatically: tap the save button, which turns yellow while there are unsaved changes.',
   'Every gesture is listed in Help → Show in-game help.',
 ];
 
@@ -457,15 +569,25 @@ export function jumpToTimestamp(text: string) {
   }
 }
 
+const RATES = [0.25, 0.5, 0.75, 1, 1.5];
+
+function SpeedButton() {
+  const ed = useEditor();
+  const i = RATES.findIndex((r) => Math.abs(music.rate - r) < 0.001);
+  return (
+    <button className={`ed-speed ${i === 3 ? '' : 'lit'}`} onClick={() => ed.setPlaybackRate(RATES[(i + RATES.length - 1) % RATES.length])} title="Playback rate">
+      {Math.round(music.rate * 100)}%
+    </button>
+  );
+}
+
 function BottomBar() {
   const ed = useEditor();
   const [, force] = useState(0);
   useEffect(() => music.onChange(() => force((n) => n + 1)), []);
-  const rates = [0.25, 0.5, 0.75, 1, 1.5];
   const phone = usePhone();
   if (phone) {
-    // Phone: one play/pause button and one speed button that steps 100 → 75 → 50 → 25 → 150%.
-    const i = rates.findIndex((r) => Math.abs(music.rate - r) < 0.001);
+    // Phone: undo, redo, test and save in thumb reach, and one speed button that steps 100 → 75 → 50 → 25 → 150%.
     return (
       <div className="ed-bottom">
         <TimeDisplay />
@@ -474,12 +596,10 @@ function BottomBar() {
         </div>
         <div className="ed-transport">
           <button onClick={() => music.toggle()} title={music.playing ? 'Pause' : 'Play'}>{music.playing ? <PauseIcon /> : <PlayIcon />}</button>
-          <button className="ed-test" onClick={() => { music.pause(); ed.openDialog('test'); }} title="Test"><TestIcon /> Test</button>
-          {/* One tap to save; lit, with stable's caption star, while there are unsaved changes. */}
-          <button className={`ed-save ${ed.dirty ? 'lit' : ''}`} onClick={() => void ed.save()} title="Save">{ed.dirty ? 'Save*' : 'Saved'}</button>
-          <button className={`ed-speed ${i === 3 ? '' : 'lit'}`} onClick={() => ed.setPlaybackRate(rates[(i + rates.length - 1) % rates.length])} title="Playback rate">
-            {Math.round(music.rate * 100)}%
-          </button>
+          <UndoButtons />
+          <button className="ed-test" onClick={() => { music.pause(); ed.openDialog('test'); }} title="Test"><TestIcon /></button>
+          <SaveButton />
+          <SpeedButton />
         </div>
       </div>
     );
@@ -498,12 +618,12 @@ function BottomBar() {
       </div>
       <div className="ed-rate">
         <span className="ed-rate-label">Playback Rate</span>
-        {rates.map((r) => (
+        {RATES.map((r) => (
           <button key={r} className={Math.abs(music.rate - r) < 0.001 ? 'active' : ''} onClick={() => ed.setPlaybackRate(r)}>
             {r * 100}%
           </button>
         ))}
-        {!rates.some((r) => Math.abs(music.rate - r) < 0.001) && <span className="ed-rate-custom">{Math.round(music.rate * 100)}%</span>}
+        {!RATES.some((r) => Math.abs(music.rate - r) < 0.001) && <span className="ed-rate-custom">{Math.round(music.rate * 100)}%</span>}
       </div>
     </div>
   );

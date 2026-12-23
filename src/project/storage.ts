@@ -535,6 +535,8 @@ export interface Prefs {
   audioOffset: number;
   showHitAnimations: boolean;
   showFollowPoints: boolean;
+  /** Editor: draw stacked objects offset, as in play (View → Stacking). */
+  stacking: boolean;
   snakingSliders: boolean;
   backgroundDim: number;
   showWaveform: boolean;
@@ -562,6 +564,8 @@ export interface Prefs {
   autoAdvance: boolean;
   /** Touch editor: beat-snap ticks to move forward after placing (0 = off, overrides autoAdvance on touch). */
   touchAutoAdvance: number;
+  /** Touch editor: the toolbox's tools that are always on screen, in order (see TOOLBOX in TouchBar). */
+  touchTools: string[];
 
   // Gameplay (play mode and the editor's test mode), as in stable's Options.
   /** Background dim while playing (the editor has its own). */
@@ -609,6 +613,7 @@ export const DEFAULT_PREFS: Prefs = {
   audioOffset: 0,
   showHitAnimations: true,
   showFollowPoints: true,
+  stacking: true,
   snakingSliders: true,
   backgroundDim: 0.5,
   showWaveform: false,
@@ -626,6 +631,7 @@ export const DEFAULT_PREFS: Prefs = {
   downloadVideo: true,
   autoAdvance: true,
   touchAutoAdvance: 1,
+  touchTools: ['copy', 'clone', 'flipH', 'flipV', 'rotateCw', 'reverse', 'delete'],
   keybinds: {},
   playDim: 0.8,
   keepDimInBreaks: false,

@@ -308,3 +308,40 @@ export function autoCurveType(vertices: Vec2[]): CurveType {
   if (vertices.length === 3 && circularArcProperties(vertices)) return 'P';
   return 'B';
 }
+
+/**
+ * The control points of a bezier slider's drawn part only. A slider's points usually run a little past its length, and
+ * just moving the last one back onto the drawn end would bend the whole last segment.
+ */
+export function clipBezier(verts: Vec2[], length: number): Vec2[] {
+  const lengthOf = (seg: Vec2[]) => approximateBezier(seg).reduce((sum, p, i, all) => (i ? sum + dist(p, all[i - 1]) : 0), 0);
+  // De Casteljau: the points of the curve from 0 to t.
+  const until = (seg: Vec2[], t: number) => {
+    const out: Vec2[] = [];
+    for (let pts = seg; pts.length; pts = pts.slice(1).map((p, i) => ({ x: pts[i].x + (p.x - pts[i].x) * t, y: pts[i].y + (p.y - pts[i].y) * t }))) out.push(pts[0]);
+    return out;
+  };
+  const out: Vec2[] = [];
+  let left = length;
+  for (let from = 0, i = 1; i <= verts.length; i++) {
+    // A red point (the same point twice) ends a segment.
+    if (i < verts.length && (verts[i].x !== verts[i - 1].x || verts[i].y !== verts[i - 1].y)) continue;
+    const seg = verts.slice(from, i);
+    const len = lengthOf(seg);
+    from = i;
+    if (len < left) {
+      out.push(...seg);
+      left -= len;
+      continue;
+    }
+    let [a, b] = [0, 1];
+    for (let k = 0; k < 20; k++) {
+      const mid = (a + b) / 2;
+      if (lengthOf(until(seg, mid)) < left) a = mid;
+      else b = mid;
+    }
+    out.push(...until(seg, b).map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })));
+    break;
+  }
+  return out;
+}

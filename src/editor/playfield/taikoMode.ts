@@ -5,7 +5,7 @@ import { objectEndTime, redLineAt, svAt, tickColour } from '../../osu/timing';
 import { defaultSample, newObjectId, type HitObject } from '../../osu/types';
 import { editor, shiftObjectTime, snapSliderLength } from '../store';
 import { beatTicks } from './scrolling';
-import { rightClickObject } from './objectMenu';
+import { rightClickObject } from './rightClickObject';
 import type { Modifiers } from './snapping';
 import type { PlayfieldMode } from './types';
 
@@ -161,7 +161,7 @@ export class TaikoMode implements PlayfieldMode {
     const hit = this.hitTest(x, y, t);
     if (button === 2) {
       if (editor.placing?.kind === 'spinner') editor.spinnerClick();
-      else if (hit) rightClickObject(hit.id, x, y);
+      else if (hit) rightClickObject(hit.id);
       // Like stable: the right button starts or ends a spinner, and toggles new combo while placing other objects.
       else if (editor.tool === 'spinner') editor.spinnerClick();
       else if (editor.tool !== 'select') editor.toggleNewCombo();

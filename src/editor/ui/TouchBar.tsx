@@ -1,40 +1,42 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { music } from '../../audio/music';
 import { beatLengthAt, redLineAt } from '../../osu/timing';
 import { onFrame } from '../playback';
 import { runAction } from '../shortcuts';
 import { editor, useEditor } from '../store';
-import { touchMods, usePhone, useTouch, useTouchMods, type TouchMods } from '../../ui/touch';
-import { PauseIcon, PlayIcon } from './icons';
+import { DEFAULT_PREFS } from '../../project/storage';
+import { touchMods, usePhone, useTouch, useTouchMods } from '../../ui/touch';
+import {
+  CloneIcon, CopyIcon, DeleteIcon, FlipHIcon, FlipVIcon, MoreIcon, PasteIcon, PauseIcon, PlayIcon, PolygonIcon, ReverseIcon, RotateCcwIcon, RotateCwIcon, StreamIcon,
+} from './icons';
 import { nodeMenu } from '../playfield/stdPlayfield';
-import { closeObjectMenu, objectMenu } from '../playfield/objectMenu';
-import { activePlayfield } from './Playfield';
+import { activePlayfield } from './menuState';
 
-// Phone layout: time controls under the left thumb (play/pause and a jog strip), editing actions under the right
-// one, in a short bar whose buttons change with what is being done (placing, a selection, nothing).
+// Touch controls: time under the left thumb (play/pause and a jog strip), editing actions under the right one, which
+// change with what is being done (placing, a selection, nothing). A tablet shows them over stable's layout; a phone has
+// a layout of its own built from the same parts (PhoneCompose).
 
 /** Strip pixels per beat-snap tick: one tick per notch of the strip. */
 const TICK_PX = 16;
 
 export function TouchBar() {
   const touch = useTouch();
-  if (!touch) return null;
+  const phone = usePhone();
+  if (!touch || phone) return null;
   return (
     <>
       <div className="ed-thumb-left">
         <AutoAdvance />
-        <LoopButton />
         <JogStrip />
         <PlayButton />
       </div>
       <ContextBar />
       <NodeMenuPopup />
-      <ObjectMenuPopup />
     </>
   );
 }
 
-function PlayButton() {
+export function PlayButton() {
   const [playing, setPlaying] = useState(music.playing);
   useEffect(() => music.onChange(() => setPlaying(music.playing)), []);
   return (
@@ -47,7 +49,7 @@ function PlayButton() {
 const ADVANCE_STEPS = [0, 1, 2, 4];
 
 /** Cycles how many ticks placing a circle moves time forward (see editor.advanceAfterPlace). */
-function AutoAdvance() {
+export function AutoAdvance() {
   const ed = useEditor();
   const n = ed.prefs.touchAutoAdvance;
   const next = () => ed.setPrefs({ touchAutoAdvance: ADVANCE_STEPS[(ADVANCE_STEPS.indexOf(n) + 1) % ADVANCE_STEPS.length] });
@@ -55,34 +57,6 @@ function AutoAdvance() {
     <button className={`ed-thumb-advance ${n ? 'on' : ''}`} onClick={next} title="Ticks to move forward after placing a circle (sliders and spinners go to their end)">
       {n ? `+${n}` : 'Auto'}
       <small>{n ? (n === 1 ? 'tick' : 'ticks') : 'off'}</small>
-    </button>
-  );
-}
-
-/** A–B loop: first tap marks A at the current time, the second marks B and starts looping, the third clears. */
-function LoopButton() {
-  const [loop, setLoop] = useState<{ a: number; b: number | null } | null>(null);
-  useEffect(() => {
-    if (loop?.b == null) return;
-    const { a, b } = loop;
-    return onFrame((t) => {
-      if (music.playing && t >= b) music.seek(a);
-    });
-  }, [loop]);
-  // A loop belongs to one difficulty's timeline position; drop it when the map changes.
-  const project = useEditor().project;
-  useEffect(() => setLoop(null), [project]);
-  const tap = () => {
-    const t = Math.round(editor.snap(music.time));
-    if (!loop) setLoop({ a: t, b: null });
-    else if (loop.b === null) {
-      if (t !== loop.a) setLoop(t > loop.a ? { a: loop.a, b: t } : { a: t, b: loop.a });
-    } else setLoop(null);
-  };
-  return (
-    <button className={`ed-thumb-advance ${loop ? 'on' : ''}`} onClick={tap} title="Loop a section">
-      {!loop ? 'Loop' : loop.b === null ? 'A →' : 'A–B'}
-      <small>{!loop ? 'off' : loop.b === null ? 'set B' : 'clear'}</small>
     </button>
   );
 }
@@ -100,7 +74,7 @@ function buzz(t: number) {
  * Vertical jog strip: dragging down moves forward in time one beat-snap tick per notch, like the mouse wheel (and
  * follows its invert preference). It stops when the finger lifts, and a tap on the top or bottom half steps one tick.
  */
-function JogStrip() {
+export function JogStrip() {
   // 1 when dragging down moves forward.
   const forward = (): 1 | -1 => (editor.prefs.invertScroll ? -1 : 1);
   const ref = useRef<HTMLDivElement>(null);
@@ -167,161 +141,153 @@ function JogStrip() {
   );
 }
 
-const SELECTION_MORE: [string, string][] = [
-  ['cut', 'Cut'],
-  ['reverse', 'Reverse'],
-  ['clone', 'Clone'],
-  ['rotateCw', 'Rot +90°'],
-  ['rotateCcw', 'Rot −90°'],
-  ['rotateBy', 'Rotate…'],
-  ['scaleBy', 'Scale…'],
-  ['stream', 'Stream…'],
-  ['newCombo', 'New combo'],
+/** `needs`: what has to be selected. `stay`: the toolbox stays open, for what is tapped several times. */
+type Tool = { id: string; label: string; icon?: ReactNode; needs?: 'object' | 'two objects' | 'slider' | 'one slider'; run?: () => void; on?: () => boolean; stay?: boolean };
+
+/** Every tool a finger can reach. One without `run` does the action of the same name (see shortcuts.ts). */
+const TOOLBOX: Tool[] = [
+  { id: 'polygon', label: 'Polygon', icon: <PolygonIcon /> },
+  { id: 'stream', label: 'Stream', icon: <StreamIcon />, needs: 'slider' },
+  // The copy lands a measure on, usually off a small screen, so go there with it.
+  { id: 'clone', label: 'Clone', icon: <CloneIcon />, needs: 'object', run: () => { editor.cloneSelection(); music.seek(editor.selectedObjects[0].time); } },
+  { id: 'reverse', label: 'Reverse', icon: <ReverseIcon />, needs: 'object' },
+  { id: 'copy', label: 'Copy', icon: <CopyIcon />, needs: 'object' },
+  { id: 'paste', label: 'Paste', icon: <PasteIcon /> },
+  { id: 'cut', label: 'Cut', needs: 'object' },
+  { id: 'delete', label: 'Delete', icon: <DeleteIcon />, needs: 'object' },
+  { id: 'selectAll', label: 'Select all' },
+  { id: 'multi', label: 'Multi-select', run: () => touchMods.toggle('ctrl'), on: () => touchMods.get().ctrl, stay: true },
+  { id: 'lock', label: 'Lock notes', on: () => editor.locked, stay: true },
+  { id: 'gridSnap', label: 'Grid snap', on: () => editor.prefs.gridSnap, stay: true },
+  { id: 'flipH', label: 'Flip H', icon: <FlipHIcon />, needs: 'object' },
+  { id: 'flipV', label: 'Flip V', icon: <FlipVIcon />, needs: 'object' },
+  { id: 'rotateCcw', label: 'Left 90°', icon: <RotateCcwIcon />, needs: 'object' },
+  { id: 'rotateCw', label: 'Right 90°', icon: <RotateCwIcon />, needs: 'object' },
+  { id: 'rotateBy', label: 'Rotate…', needs: 'object' },
+  { id: 'scaleBy', label: 'Scale…', needs: 'object' },
+  { id: 'nudgeBack', label: '◀ Tick', needs: 'object', stay: true },
+  { id: 'nudgeForward', label: 'Tick ▶', needs: 'object', stay: true },
+  { id: 'shorter', label: 'Shorter', needs: 'one slider', run: () => editor.nudgeSliderLength(-1), stay: true },
+  { id: 'longer', label: 'Longer', needs: 'one slider', run: () => editor.nudgeSliderLength(1), stay: true },
+  { id: 'completionator', label: 'Complete…', needs: 'slider', run: () => editor.openDialog('completionator') },
+  { id: 'merger', label: 'Merge…', needs: 'two objects', run: () => editor.openDialog('merger') },
+  { id: 'insertBreak', label: 'Break' },
+  { id: 'addBookmark', label: '+ Bookmark' },
+  { id: 'removeBookmark', label: '− Bookmark' },
+  { id: 'aimod', label: 'AiMod' },
+  { id: 'addTiming', label: '+ Red line' },
+  { id: 'addInherited', label: '+ Green line' },
+  { id: 'seekFirst', label: 'First note' },
+  { id: 'seekLast', label: 'Last note' },
 ];
+const TOOLS = new Map(TOOLBOX.map((t) => [t.id, t]));
+/** A tablet has these in stable's own panels. */
+const ON_TABLET = ['gridSnap', 'lock', 'insertBreak'];
+/** As many as fit down the side of a small phone. */
+const MAX_PINNED = 7;
 
-const IDLE_MORE: [string, string][] = [
-  ['polygon', 'Polygon…'],
-  ['addBookmark', '+ Bookmark'],
-  ['removeBookmark', '− Bookmark'],
-  ['seekFirst', '⏮ First'],
-  ['seekLast', 'Last ⏭'],
-];
+const runTool = (t: Tool) => (t.run ? t.run() : runAction(t.id));
 
-// What each held key does in the compose screen, named for that rather than the key.
-const MODS: [keyof TouchMods, string][] = [
-  ['ctrl', 'Multi-select'],
-  ['alt', 'Dist snap ⇄'],
-  ['shift', 'Shift'],
-];
+function usable(t: Tool): boolean {
+  const sel = editor.selectedObjects;
+  if (t.id === 'paste') return editor.canPaste;
+  if (t.needs === 'object') return sel.length > 0;
+  if (t.needs === 'two objects') return sel.filter((o) => o.kind === 'slider' || o.kind === 'circle').length > 1;
+  if (t.needs === 'one slider') return sel.length === 1 && sel[0].kind === 'slider';
+  return !t.needs || sel.some((o) => o.kind === 'slider');
+}
 
-type Btn = { label: string; run: () => void; disabled?: boolean; accent?: boolean; danger?: boolean };
-
-/** A few large buttons for what makes sense right now, plus "…" for the rest. */
-function ContextBar() {
+/** The pinned tools that can do something right now, and the toolbox with all of them; `children` go in there too. */
+export function ContextBar({ children }: { children?: ReactNode }) {
   const ed = useEditor();
   const mods = useTouchMods();
   const phone = usePhone();
-  const [more, setMore] = useState(false);
-  const act = (a: string) => () => runAction(a);
-  const hasSel = ed.hasProject && ed.selection.size > 0;
+  const [open, setOpen] = useState(false);
+  const [pinning, setPinning] = useState(false);
+  const [copied, setCopied] = useState('');
+  const ref = useRef<HTMLDivElement>(null);
+  const pl = ed.placing;
+  const close = () => { setOpen(false); setPinning(false); };
+  // The toolbox goes when the map is touched or something is being placed.
+  useEffect(() => { if (pl) close(); }, [pl]);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) close(); };
+    window.addEventListener('pointerdown', outside);
+    return () => window.removeEventListener('pointerdown', outside);
+  }, [open]);
+  if (!ed.hasProject) return null;
 
-  // The "…" sheet belongs to the state it was opened in.
-  const mode = ed.placing ? 'placing' : hasSel ? 'selection' : 'idle';
-  useEffect(() => setMore(false), [mode]);
-
-  let buttons: Btn[];
-  let extra: [string, string][] = [];
-  if (ed.placing) {
-    buttons = [
-      {
-        label: 'Finish',
-        accent: true,
-        run: () => (ed.placing?.kind === 'spinner' ? ed.spinnerClick() : runAction('finishPlacing')),
-      },
-      { label: 'Cancel', run: () => activePlayfield.current?.cancel() },
-      { label: 'Undo', run: act('undo'), disabled: !ed.canUndo },
-    ];
-    // The right click's repeat while placing a slider (a long press only aims on touch).
-    const pl = ed.placing;
-    if (pl.kind === 'slider' && ed.bm.general.mode === 0) {
-      buttons.splice(1, 0, {
-        label: pl.slides > 1 ? `Repeat +${pl.slides - 1}` : '+Repeat',
-        run: () => {
-          pl.slides += 1;
-          ed.emit();
-        },
-      });
-    }
-  } else if (hasSel) {
-    buttons = [
-      { label: 'Copy', run: act('copy') },
-      { label: 'Flip H', run: act('flipH') },
-      { label: 'Flip V', run: act('flipV') },
-      { label: 'Delete', run: act('delete'), danger: true },
-      { label: 'Deselect', run: () => ed.clearSelection() },
-    ];
-    const sel = ed.selectedObjects;
-    if (sel.length === 1 && sel[0].kind === 'slider') {
-      buttons.push({ label: 'Len −', run: () => ed.nudgeSliderLength(-1) }, { label: 'Len +', run: () => ed.nudgeSliderLength(1) });
-    }
-    extra = SELECTION_MORE;
-  } else if (ed.hasProject && (ed.tool === 'circle' || ed.tool === 'slider') && (ed.bm.general.mode === 0 || ed.bm.general.mode === 2)) {
-    // Placing: distance spacing instead of clipboard actions (Alt + wheel on desktop). Changing it turns distance
-    // snap on, since that's what it's for.
-    const ds = (d: number) => () => {
-      if (!ed.prefs.distanceSnap) ed.setPrefs({ distanceSnap: true });
-      ed.setDistanceSpacing(ed.bm.editor.distanceSpacing + d);
-    };
-    buttons = [
-      { label: 'Undo', run: act('undo'), disabled: !ed.canUndo },
-      { label: 'Redo', run: act('redo'), disabled: !ed.canRedo },
-      { label: 'DS −0.1', run: ds(-0.1) },
-      { label: 'DS +0.1', run: ds(0.1) },
-      { label: 'Paste', run: act('paste'), disabled: !ed.canPaste },
-    ];
-    extra = IDLE_MORE;
-  } else {
-    buttons = [
-      { label: 'Undo', run: act('undo'), disabled: !ed.canUndo },
-      { label: 'Redo', run: act('redo'), disabled: !ed.canRedo },
-      { label: 'Paste', run: act('paste'), disabled: !ed.canPaste },
-      { label: 'Select all', run: act('selectAll') },
-    ];
-    extra = IDLE_MORE;
+  if (pl) {
+    return (
+      <div className="ed-ctx">
+        <div className="ed-ctx-bar">
+          <button className="accent" onClick={() => (pl.kind === 'spinner' ? ed.spinnerClick() : runAction('finishPlacing'))}>Finish</button>
+          {/* The right click's repeat while placing a slider (a long press only aims on touch). */}
+          {pl.kind === 'slider' && ed.bm.general.mode === 0 && (
+            <button onClick={() => { pl.slides += 1; ed.emit(); }}>{pl.slides > 1 ? `Repeat +${pl.slides - 1}` : '+Repeat'}</button>
+          )}
+          <button onClick={() => activePlayfield.current?.cancel()}>Cancel</button>
+        </div>
+      </div>
+    );
   }
 
+  const pinned = ed.prefs.touchTools.filter((id) => TOOLS.has(id));
+  const pin = (id: string) => {
+    if (pinned.includes(id)) ed.setPrefs({ touchTools: pinned.filter((p) => p !== id) });
+    else if (pinned.length < MAX_PINNED) ed.setPrefs({ touchTools: [...pinned, id] });
+    else ed.toast(`${MAX_PINNED} tools fit on the side: take one off first.`);
+  };
+  const key = ed.selectedObjects.map((o) => o.id).join();
+  let side = pinned.map((id) => TOOLS.get(id)!);
+  if (!pinning) {
+    side = side.filter(usable);
+    const paste = TOOLS.get('paste')!;
+    if (ed.canPaste && !side.includes(paste)) {
+      // Copy turns into Paste until something else is selected: copy, move in time, paste, without deselecting.
+      if (!key) side.push(paste);
+      else if (copied === key) side = side.map((t) => (t.id === 'copy' ? paste : t));
+    }
+  }
+  const tap = (t: Tool) => {
+    if (pinning) return pin(t.id);
+    runTool(t);
+    if (t.id === 'copy') setCopied(key);
+    if (!t.stay) setOpen(false);
+  };
   return (
-    <div className="ed-ctx">
-      {more && (
+    <div className="ed-ctx" ref={ref}>
+      {open && (
         <div className="ed-ctx-more">
-          {extra.map(([a, l]) => (
-            <button
-              key={a}
-              onClick={() => {
-                runAction(a);
-                setMore(false);
-              }}
-            >
-              {l}
-            </button>
-          ))}
-          <div className="ed-ctx-mods">
-            {MODS.map(([k, l]) => (
-              <button key={k} className={mods[k] ? 'on' : ''} onClick={() => touchMods.toggle(k)}>
-                {l}
+          <div className="ed-ctx-head">
+            <span>{pinning ? `Tap the tools to keep on the side (${pinned.length}/${MAX_PINNED})` : 'Toolbox'}</span>
+            {pinning && <button onClick={() => ed.setPrefs({ touchTools: DEFAULT_PREFS.touchTools })}>Reset</button>}
+            <button className={pinning ? 'accent' : ''} onClick={() => setPinning(!pinning)}>{pinning ? 'Done' : 'Choose'}</button>
+          </div>
+          <div className="ed-ctx-group">
+            {!pinning && children}
+            {/* What is on screen already isn't repeated, so the box stays small. */}
+            {TOOLBOX.filter((t) => pinning || !(pinned.includes(t.id) || (!phone && ON_TABLET.includes(t.id)))).map((t) => (
+              <button key={t.id} className={(pinning ? pinned.includes(t.id) : t.on?.()) ? 'on' : ''} disabled={!pinning && !usable(t)} onClick={() => tap(t)}>
+                {t.icon}{t.label}
               </button>
             ))}
-            {phone && (
-              <button className={ed.locked ? 'on' : ''} onClick={act('lock')}>
-                Lock notes
-              </button>
-            )}
           </div>
         </div>
       )}
-      <div className={`ed-ctx-bar ${buttons.length > 4 ? 'two' : ''}`}>
-        {buttons.map((b) => (
-          <button
-            key={b.label}
-            className={b.accent ? 'accent' : b.danger ? 'danger' : ''}
-            disabled={b.disabled}
-            onClick={b.run}
-          >
-            {b.label}
-          </button>
+      <div className="ed-ctx-bar">
+        {side.map((t) => (
+          <button key={t.id} className={t.id === 'delete' ? 'danger' : !pinning && t.on?.() ? 'on' : ''} onClick={() => tap(t)}>{t.icon}{t.label}</button>
         ))}
-        {mode !== 'placing' && (
-          <button className={more || mods.shift || mods.ctrl || mods.alt || (phone && ed.locked) ? 'on' : ''} onClick={() => setMore(!more)}>
-            …
-          </button>
-        )}
+        <button className={open || mods.ctrl || ed.locked ? 'on' : ''} onClick={() => (open ? close() : setOpen(true))}><MoreIcon />Toolbox</button>
       </div>
     </div>
   );
 }
 
 /** Red/white and delete for the slider control point just tapped (see StdPlayfield.openNodeMenu). */
-function NodeMenuPopup() {
+export function NodeMenuPopup() {
   const ed = useEditor();
   const m = nodeMenu.current;
   if (!m || ed.tool !== 'select' || !ed.selection.has(m.sliderId)) return null;
@@ -346,27 +312,6 @@ export function StepMods() {
     <div className="tm-mods">
       <button className={mods.shift ? 'on' : ''} onClick={() => touchMods.toggle('shift')}>Big steps</button>
       <button className={mods.ctrl ? 'on' : ''} onClick={() => touchMods.toggle('ctrl')}>Fine steps</button>
-    </div>
-  );
-}
-
-/** What a long press on an object offers (see rightClickObject): the right click's Delete, and a few more. */
-function ObjectMenuPopup() {
-  const ed = useEditor();
-  const m = objectMenu.current;
-  if (!m || !ed.hasProject || ed.selection.size === 0) return null;
-  const run = (a: string) => () => {
-    closeObjectMenu();
-    runAction(a);
-  };
-  return (
-    <div className="ed-node-menu" style={{ left: m.x, top: m.y }}>
-      {ed.bm.general.mode !== 3 && <button onClick={run('newCombo')}>New combo</button>}
-      <button onClick={run('copy')}>Copy</button>
-      <button onClick={run('cut')}>Cut</button>
-      <button className="danger" onClick={run('delete')}>
-        Delete
-      </button>
     </div>
   );
 }

@@ -112,7 +112,7 @@ osu!browser follows stable, but being a web app (and coming years later) lets it
 - **Timing points copy/paste** and red ↔ green conversion in Timing Setup; timing changes move green lines, breaks, bookmarks and the preview point with the notes.
 - **AiMod that stays open** while you map and updates as you edit.
 - **Storyboard design extras**: multi-select, draggable keyframes on the timeline, and snapping to the screen centre and edges.
-- **Touch mapping**: long-press menus, sticky Shift/Ctrl/Alt, a jog strip, A–B loop and on-screen Save, sized for fingers, on phones and tablets (upright too).
+- **Touch mapping**: long-press selecting, sticky Shift/Ctrl/Alt, a jog strip and on-screen Save, sized for fingers, on phones and tablets (upright too).
 - **Any background video plays**: `.avi`/`.flv` and old codecs are converted in the browser for the editor; the set keeps its original file.
 - **Recently deleted**: deleted sets and difficulties can be restored for 30 days.
 - **Keyboard layout aware**: letter shortcuts follow your layout (on AZERTY, W is the key labelled W), and every editor shortcut, test mode's hit keys included, can be rebound.

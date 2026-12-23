@@ -1,11 +1,10 @@
 // Global keyboard + wheel bindings, following the osu! stable editor's defaults.
 import { music } from '../audio/music';
-import { activePlayfield } from './ui/Playfield';
 import { editor, maniaColumn, maniaKeys, maniaX, type Tool } from './store';
 import { design } from './storyboard/design';
 import { optionsOpen } from '../ui/options';
 import { promptOpen } from '../ui/prompt';
-import { closeMenus } from './ui/menuState';
+import { activePlayfield, closeMenus } from './ui/menuState';
 import { actionFor, comboOf } from './keybinds';
 
 export const DIVISORS = [1, 2, 3, 4, 6, 8, 12, 16];
@@ -171,6 +170,8 @@ const RUN: Record<string, () => void> = {
   deleteTiming: () => editor.deleteTimingSection(),
   addBookmark: () => editor.addBookmark(),
   removeBookmark: () => editor.removeBookmark(),
+  // Not a key: the touch bar's button.
+  insertBreak: () => editor.insertBreak(),
 };
 
 /** Runs a bindable action by name, for buttons that stand in for keys (the touch toolbar). */

@@ -21,8 +21,8 @@ import { comboColours } from '../../skin/skin';
 import { touchedRecently } from '../../ui/touch';
 import { rgba, shade } from '../render/draw';
 import { editor, shiftObjectTime, snapSliderLength, translateObject } from '../store';
-import { rightClickObject } from './objectMenu';
-import { drawBeatLines } from './scrolling';
+import { rightClickObject } from './rightClickObject';
+import { drawBeatLines, drawSelectBox } from './scrolling';
 import { distanceSnapActive, expectedDistance, gridSnapActive, type Modifiers } from './snapping';
 import { nodeMenu } from './stdPlayfield';
 import type { PlayfieldMode } from './types';
@@ -212,12 +212,7 @@ export class CatchMode implements PlayfieldMode {
       this.drawFruitShape(ctx, this.sx(x), this.yAtTime(time, t), r, { r: 255, g: 255, b: 255 }, 0.45);
     }
     if (this.drag?.kind === 'box') {
-      const d = { ...this.drag, y0: this.yAtTime(this.drag.t0, t) };
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-      ctx.lineWidth = 1;
-      ctx.fillRect(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
-      ctx.strokeRect(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
+      drawSelectBox(ctx, this.drag.x0, this.yAtTime(this.drag.t0, t), this.drag.x1, this.drag.y1);
     }
     ctx.restore();
   }
@@ -420,7 +415,8 @@ export class CatchMode implements PlayfieldMode {
     if (this.streamPointerDown(x, y, button, t)) return;
     const hit = this.hitTest(x, y, t);
     if (button === 2) {
-      if (hit) rightClickObject(hit.id, x, y);
+      if (hit) rightClickObject(hit.id);
+      else if (editor.tool !== 'select') editor.toggleNewCombo();
       return;
     }
     if (button !== 0) return;

@@ -19,14 +19,15 @@ import {
   type SbSprite,
 } from '../../osu/storyboard';
 import { redLineAt } from '../../osu/timing';
-import { onFrame, redrawNext } from '../playback';
+import { onFrame } from '../playback';
+import { fitCanvas } from './fitCanvas';
 import { StdPlayfield } from '../playfield/stdPlayfield';
 import { layoutCode } from '../shortcuts';
 import { editor, formatTimestamp, useEditor } from '../store';
 import { design, keyframeStyle, LANE_TYPES, setKeyframe, setPositionAt, type KeyframeType } from '../storyboard/design';
 import { fitFrame, SB_H, SB_W, SB_WIDE_MARGIN, storyboard, type SbFrame, type SbRef, type SbSource } from '../storyboard/runtime';
 import { drawBackground } from './Playfield';
-import { canvasDpr, touchMods } from '../../ui/touch';
+import { touchMods } from '../../ui/touch';
 
 const IMAGE_RE = /\.(png|jpe?g|gif|bmp|webp)$/i;
 const SOUND_RE = /\.(wav|ogg|mp3)$/i;
@@ -221,16 +222,7 @@ export function DesignTimeline() {
     const ctx = canvas.getContext('2d')!;
     let w = 0;
     let h = 0;
-    const ro = new ResizeObserver(() => {
-      const dpr = canvasDpr();
-      w = canvas.clientWidth;
-      h = canvas.clientHeight;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      redrawNext();
-    });
-    ro.observe(canvas);
+    const ro = fitCanvas(canvas, ctx, (cw, ch) => ([w, h] = [cw, ch]));
     const ppm = () => (w / 5000) * editor.shownZoom;
     const off = onFrame((t) => {
       if (!w || !editor.hasProject) return;
@@ -373,16 +365,7 @@ function SbPreview() {
     let h = 0;
     let frame: SbFrame = { ox: 0, oy: 0, scale: 1 };
     let hover: SbRef | null = null;
-    const ro = new ResizeObserver(() => {
-      const dpr = canvasDpr();
-      w = canvas.clientWidth;
-      h = canvas.clientHeight;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      redrawNext();
-    });
-    ro.observe(canvas);
+    const ro = fitCanvas(canvas, ctx, (cw, ch) => ([w, h] = [cw, ch]));
 
     const toSb = (e: MouseEvent) => {
       const r = canvas.getBoundingClientRect();

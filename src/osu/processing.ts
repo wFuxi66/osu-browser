@@ -43,9 +43,9 @@ const STACK_DISTANCE = 3;
 /**
  * Derived data for every object. `carryStackHeights` is the editor's shortcut for a drag that is still running: the
  * map is reprocessed for combo numbers and end positions, but stacking (the expensive part) is skipped and each
- * object keeps the height it had, so dragging doesn't re-stack the whole map on every frame.
+ * object keeps the height it had, so dragging doesn't re-stack the whole map on every frame. Empty: nothing stacks.
  */
-export function processBeatmap(bm: Beatmap, carryStackHeights?: ProcessedBeatmap): ProcessedBeatmap {
+export function processBeatmap(bm: Beatmap, carryStackHeights?: Pick<ProcessedBeatmap, 'info'>): ProcessedBeatmap {
   const objs = bm.hitObjects;
   const info = new Map<number, ObjectInfo>();
   const radius = circleRadius(bm.difficulty.circleSize);

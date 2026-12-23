@@ -45,6 +45,15 @@ beforeEach(() => {
   pf = new StdPlayfield();
 });
 
+it('toggles new combo on right-click with nothing half-placed, and keeps the tool', () => {
+  const before = editor.placement.newCombo;
+  press(100, 100, 2);
+  expect(editor.placement.newCombo).toBe(!before);
+  expect(editor.tool).toBe('slider');
+  expect(sliders()).toHaveLength(0);
+  press(100, 100, 2);
+});
+
 describe('placing sliders with the mouse', () => {
   it('drags one out, ending on a tick', () => {
     press(100, 100);
@@ -99,4 +108,41 @@ it('dragging a control point keeps the end on a tick', () => {
   expect(sliders()[0].points[0]).toEqual({ x: 283, y: 117 });
   expect(sliders()[0].length).toBeCloseTo(175, 6);
   onTick(sliders()[0]);
+});
+
+it('undo while placing a slider takes back its last point, not an earlier object', () => {
+  editor.setTool('circle');
+  click(50, 50);
+  editor.setTool('slider');
+  click(100, 100);
+  click(200, 100);
+  const points = () => (editor.placing?.kind === 'slider' ? editor.placing.vertices.length : 0);
+  const n = points();
+  editor.undo();
+  expect(points()).toBe(n - 1);
+  while (editor.placing) editor.undo();
+  expect(editor.bm.hitObjects).toHaveLength(1);
+});
+
+it('adding a point by Ctrl+click drags it, in one undo step, and removing it gives the arc back', () => {
+  click(100, 250);
+  click(180, 180);
+  press(260, 250);
+  pf.pointerUp();
+  press(260, 250, 2);
+  const s = sliders()[0];
+  expect(s.curveType).toBe('P');
+  const { length } = s;
+  editor.setTool('select');
+  editor.select([s.id]);
+  pf.mods = { shift: false, alt: false, ctrl: true };
+  press(140, 215);
+  pf.pointerMove({ x: 120, y: -40 });
+  pf.pointerUp();
+  pf.mods = { shift: false, alt: false, ctrl: false };
+  expect(s.points).toHaveLength(3);
+  expect(s.points[0]).toEqual({ x: 120, y: -40 });
+  press(120, -40, 2);
+  expect(s.curveType).toBe('P');
+  expect(s.length).toBeCloseTo(length, 0);
 });

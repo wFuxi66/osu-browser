@@ -24,7 +24,8 @@ import { sliderFromShape, snapSliderLength } from '../placement';
 import { clampMoveToPlayfield, editor, PLAYFIELD_H, PLAYFIELD_W, transformObjects, translateObject } from '../store';
 import { touchedRecently } from '../../ui/touch';
 import { shortcutOf } from '../keybinds';
-import { rightClickObject } from './objectMenu';
+import { rightClickObject } from './rightClickObject';
+import { drawSelectBox } from './scrolling';
 import { clampToPlayfield, distanceSnapActive, distanceSnapCentre, gridSnapActive, snapPosition, type Modifiers } from './snapping';
 import { boxHandles, rotateTransform, scaleTransform, selectionBox, type Box, type Handle } from './transformHandles';
 
@@ -221,11 +222,7 @@ export class StdPlayfield {
       const a = toScreen(v, this.drag.start);
       const b = toScreen(v, this.drag.end);
       ctx.save();
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-      ctx.lineWidth = 1;
-      ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-      ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+      drawSelectBox(ctx, a.x, a.y, b.x, b.y);
       ctx.restore();
     }
 
@@ -716,7 +713,7 @@ export class StdPlayfield {
         } else if (pick) pickEdge(pick);
         return;
       }
-      if (this.mods.ctrl && this.insertControlPoint(sel, p)) return;
+      if (this.mods.ctrl && this.insertControlPoint(sel, p, true)) return;
     }
     const handle = this.hitHandle(p, v);
     if (handle) {
@@ -805,7 +802,8 @@ export class StdPlayfield {
       editor.touch();
     } else if (d.kind === 'point') {
       const s = d.slider;
-      const q = clampToPlayfield(this.snapNonHead(p));
+      // Like stable, only the head has to stay inside the playfield.
+      const q = d.index === 0 ? clampToPlayfield(this.snapNonHead(p)) : this.snapNonHead(p);
       const verts = [{ x: s.x, y: s.y }, ...s.points];
       const old = verts[d.index];
       // Moving a red anchor moves both of its duplicate points (the hit test can land on either one).
@@ -843,7 +841,8 @@ export class StdPlayfield {
       if (d.moved) editor.endChange();
       else editor.cancelChange();
     }
-    if (d.kind === 'move' && !d.moved && d.pick) pickEdge(d.pick);
+    // A click on the body, off every edge, goes back to hitsounding the whole slider.
+    if (d.kind === 'move' && !d.moved) pickEdge(d.pick ?? null);
     if (d.kind === 'point' && !d.moved) {
       // Touch keeps its node menu, except on the head, where the menu has nothing to offer.
       if (d.pick && (d.index === 0 || !touchedRecently())) pickEdge(d.pick);
@@ -894,11 +893,8 @@ export class StdPlayfield {
       if (this.drag?.kind !== 'place') editor.spinnerClick();
       return;
     }
-    // With nothing half-placed, right-click leaves the placement tool for select.
-    if (editor.tool !== 'select') {
-      editor.setTool('select');
-      return;
-    }
+    // With nothing half-placed, it toggles new combo for the next object, like stable.
+    if (editor.tool !== 'select') return editor.toggleNewCombo();
     const sel = this.selectedSlider();
     if (sel) {
       const idx = this.hitControlPoint(p, v, sel);
@@ -912,7 +908,9 @@ export class StdPlayfield {
       if (idx < 0 && touchedRecently() && this.insertControlPoint(sel, p)) return;
     }
     const hit = this.hitTest(p, t);
-    if (hit) rightClickObject(hit.id, v.ox + p.x * v.scale, v.oy + p.y * v.scale);
+    if (hit) rightClickObject(hit.id);
+    // Touch: holding, then dragging, adds a box to the selection (a plain drag moves what is selected).
+    if (touchedRecently() && (!hit || editor.selection.has(hit.id))) this.drag = { kind: 'box', start: p, end: p, additive: true };
   }
 
   cancel() {
@@ -1084,12 +1082,13 @@ export class StdPlayfield {
       else if (prevSame) verts.splice(idx, 1);
       else if (idx < verts.length - 1) verts.splice(idx, 0, { ...v });
       s.points = verts.slice(1);
-      if (s.curveType !== 'B' && s.curveType !== 'L') s.curveType = 'B';
+      retype(s);
       refitLength(s);
     });
   }
 
-  private insertControlPoint(s: Slider, p: Vec2): boolean {
+  /** Adds a point where the slider was clicked; `drag` keeps hold of it, as one undo step with its move. */
+  private insertControlPoint(s: Slider, p: Vec2, drag = false): boolean {
     const verts = [{ x: s.x, y: s.y }, ...s.points];
     let bestI = -1;
     let bestD = Infinity;
@@ -1103,13 +1102,19 @@ export class StdPlayfield {
     // Also accept clicks on the rendered body.
     const onBody = getSliderPath(s).points.some((q) => dist(q, p) < editor.processed.radius);
     if (bestI < 0 || (bestD > 12 && !onBody)) return false;
-    editor.commit(() => {
-      verts.splice(bestI, 0, { x: Math.round(p.x), y: Math.round(p.y) });
+    const insert = () => {
+      verts.splice(bestI, 0, this.snapNonHead(p));
       s.points = verts.slice(1);
       // Like stable, an anchor added to a straight slider makes a perfect curve; a fourth one makes it bezier.
       if (s.curveType !== 'C') s.curveType = verts.length === 3 ? 'P' : 'B';
       refitLength(s);
-    });
+    };
+    if (drag && !editor.locked) {
+      editor.beginChange();
+      insert();
+      editor.touch();
+      this.drag = { kind: 'point', slider: s, index: bestI, moved: true };
+    } else editor.commit(insert);
     return true;
   }
 
@@ -1117,7 +1122,7 @@ export class StdPlayfield {
     if (s.points.length <= 1) return;
     editor.commit(() => {
       s.points.splice(idx - 1, 1);
-      if (s.curveType === 'P' && s.points.length !== 2) s.curveType = 'B';
+      retype(s);
       refitLength(s);
     });
   }
@@ -1129,7 +1134,12 @@ function refitLength(s: Slider) {
   snapSliderLength(editor.bm, s, editor.beatDivisor);
 }
 
-function pickEdge(pick: { id: number; edge: number }) {
+/** The curve type its points call for after an edit. Straight-line and Catmull sliders of old maps stay what they are. */
+function retype(s: Slider) {
+  if (s.curveType !== 'C' && !(s.curveType === 'L' && s.points.length > 1)) s.curveType = autoCurveType([{ x: s.x, y: s.y }, ...s.points]);
+}
+
+function pickEdge(pick: { id: number; edge: number } | null) {
   editor.selectedEdge = pick;
   editor.emit();
 }

@@ -195,6 +195,18 @@ class DesignState {
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
   private drag: Drag | null = null;
+  /** The difficulty the history and selection belong to. */
+  private owner: unknown = null;
+
+  /** Another map or difficulty was opened: undoing there would write the previous one's storyboard into it. */
+  private dropStale() {
+    const now = editor.project?.difficulties[editor.diffIndex];
+    if (this.owner === now) return;
+    this.owner = now;
+    this.undoStack = [];
+    this.redoStack = [];
+    this.selection = this.selection.filter((r) => storyboard.get(r));
+  }
 
   get selectedElement(): SbElement | undefined {
     return this.selected ? storyboard.get(this.selected) : undefined;
@@ -225,6 +237,7 @@ class DesignState {
 
   /** Run an edit on one storyboard source as an undoable step and save it to the project. */
   edit(source: SbSource, fn: () => void) {
+    this.dropStale();
     const before = source === 'osb' ? serializeOsb(storyboard.osb) : '';
     fn();
     for (const el of storyboard[source].elements) storyboard.invalidate(el);
@@ -243,13 +256,16 @@ class DesignState {
   }
 
   get canUndo() {
+    this.dropStale();
     return this.undoStack.length > 0;
   }
   get canRedo() {
+    this.dropStale();
     return this.redoStack.length > 0;
   }
 
   undo() {
+    this.dropStale();
     const e = this.undoStack.pop();
     if (!e) return;
     if (e.source === 'osb') {
@@ -265,6 +281,7 @@ class DesignState {
   }
 
   redo() {
+    this.dropStale();
     const e = this.redoStack.pop();
     if (!e) return;
     if (e.source === 'osb') {

@@ -26,7 +26,8 @@ export function serviceWorker(): Plugin {
       lazy.clear();
       for (const f of Object.values(bundle)) {
         const ids = f.type === 'chunk' ? f.moduleIds : f.originalFileNames;
-        if (ids.some((id) => id.replace(/\\/g, '/').includes('/@ffmpeg/core/'))) lazy.add(`/${f.fileName}`);
+        // .woff: the fallback for browsers from before woff2, which can't run the app anyway.
+        if (f.fileName.endsWith('.woff') || ids.some((id) => id.replace(/\\/g, '/').includes('/@ffmpeg/core/'))) lazy.add(`/${f.fileName}`);
       }
     },
     writeBundle() {

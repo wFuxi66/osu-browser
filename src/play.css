@@ -87,6 +87,9 @@
 .player-testbar { pointer-events: none; }
 .player-testbar button { pointer-events: auto; }
 [data-phone] .player-testbar { top: 52px; bottom: auto; }
+/* Esc's button, for screens without a keyboard. */
+.player-testbar-exit { display: none; }
+[data-touch] .player-testbar-exit { display: block; height: 40px; padding: 0 14px; border-radius: 10px; }
 [data-touch] .player-testbar > span:last-child { display: none; }
 
 .pause-menu { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 30); background: rgba(0,0,0,0.6) center / cover no-repeat; cursor: default; animation: ss-fade 0.2s; }

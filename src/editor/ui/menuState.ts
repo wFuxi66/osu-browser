@@ -1,3 +1,9 @@
+// Editor UI state the keyboard shortcuts reach, without loading the editor's screens with them.
+import type { PlayfieldMode } from '../playfield/types';
+
+/** The active compose surface (Escape, Enter and live mapping act on it). */
+export const activePlayfield: { current: PlayfieldMode | null } = { current: null };
+
 // Which menu bar menu is open, shared so Esc can close it before it would exit the editor.
 type Listener = () => void;
 

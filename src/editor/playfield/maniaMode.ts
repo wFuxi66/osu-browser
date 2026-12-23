@@ -3,8 +3,8 @@ import { music } from '../../audio/music';
 import { redLineAt } from '../../osu/timing';
 import { defaultSample, newObjectId, type HitObject } from '../../osu/types';
 import { editor, maniaColumn, maniaKeys, maniaX } from '../store';
-import { drawBeatLines } from './scrolling';
-import { rightClickObject } from './objectMenu';
+import { drawBeatLines, drawSelectBox } from './scrolling';
+import { rightClickObject } from './rightClickObject';
 import type { Modifiers } from './snapping';
 import type { PlayfieldMode } from './types';
 
@@ -131,12 +131,7 @@ export class ManiaMode implements PlayfieldMode {
       }
     }
     if (this.drag?.kind === 'box') {
-      const d = { ...this.drag, y0: this.yAtTime(this.drag.t0, t) };
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-      ctx.lineWidth = 1;
-      ctx.fillRect(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
-      ctx.strokeRect(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
+      drawSelectBox(ctx, this.drag.x0, this.yAtTime(this.drag.t0, t), this.drag.x1, this.drag.y1);
     }
     ctx.restore();
   }
@@ -165,7 +160,7 @@ export class ManiaMode implements PlayfieldMode {
     const t = music.time;
     const hit = this.hitTest(x, y, t);
     if (button === 2) {
-      if (hit) rightClickObject(hit.id, x, y);
+      if (hit) rightClickObject(hit.id);
       return;
     }
     if (button !== 0) return;

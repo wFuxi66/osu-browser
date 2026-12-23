@@ -1,6 +1,7 @@
 import { toOsu, type View } from '../render/draw';
 import { editor, PLAYFIELD_H, PLAYFIELD_W } from '../store';
 import { StdPlayfield } from './stdPlayfield';
+import { touchedRecently } from '../../ui/touch';
 import type { PlayfieldMode } from './types';
 
 /** Adapts the osu!-pixel based StdPlayfield to screen coordinates. */
@@ -67,9 +68,10 @@ export class StdMode implements PlayfieldMode {
     this.pf.doubleClick(this.osu(x, y));
   }
   inPlayfield(x: number, y: number) {
-    // A little slack so a tap aimed at the edge still places.
+    // A little slack so a tap aimed at the edge still places (it lands on the edge); more for a finger.
+    const slack = touchedRecently() ? 48 : 12;
     const p = this.osu(x, y);
-    return p.x >= -12 && p.x <= PLAYFIELD_W + 12 && p.y >= -12 && p.y <= PLAYFIELD_H + 12;
+    return p.x >= -slack && p.x <= PLAYFIELD_W + slack && p.y >= -slack && p.y <= PLAYFIELD_H + slack;
   }
   touchPreview() {
     return editor.tool !== 'select';

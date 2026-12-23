@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LONG_PRESS_MS, TouchGesture, type GestureHandlers } from './touch';
+import { LONG_PRESS_MS, pinchIntent, TouchGesture, type GestureHandlers } from './touch';
 
 function recorder(previewOnly = false) {
   const log: string[] = [];
@@ -125,5 +125,30 @@ describe('TouchGesture', () => {
     r.g.up(1, 500);
     r.g.up(2, 500);
     expect(r.log.some((l) => l.startsWith('tap'))).toBe(false);
+  });
+});
+
+describe('two fingers on the playfield', () => {
+  /** Moves each finger by its own step per frame, one event at a time, and returns the first intent seen. */
+  const move = (stepA: number, stepB: number, gap = 80) => {
+    let intent: ReturnType<typeof pinchIntent> = null;
+    const g = new TouchGesture({
+      press: () => undefined, move: () => undefined, release: () => undefined,
+      pinch: { start: () => undefined, update: (dx: number, _scale: number, spread: number) => void (intent ??= pinchIntent(dx, spread, true)), end: () => undefined },
+    } as unknown as GestureHandlers);
+    g.down(1, 200, 100, 0);
+    g.down(2, 200 + gap, 100, 0);
+    for (let i = 1; i <= 12; i++) {
+      g.move(1, 200 + stepA * i, 100);
+      g.move(2, 200 + gap + stepB * i, 100);
+    }
+    return intent;
+  };
+  it('reads a swipe as a seek at any speed', () => {
+    for (const step of [3, 8, 16, 30]) for (const gap of [50, 80, 120]) expect(move(-step, -step, gap)).toBe('seek');
+  });
+  it('reads a pinch as spacing', () => {
+    expect(move(-5, 5)).toBe('spacing');
+    expect(move(0, 8)).toBe('spacing');
   });
 });

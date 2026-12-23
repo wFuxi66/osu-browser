@@ -102,10 +102,10 @@ const OTHER_CONTROLS: [string, [string, string][]][] = [
 // Touch screens: the gestures standing in for the mouse and the held keys (see src/ui/touch.ts).
 const TOUCH_CONTROLS: [string, [string, string][]] = ['Touch', [
   ['Tap', 'Click: select, or place with a placement tool'], ['Drag (placing)', 'Aim; the object goes where the finger lifts'],
-  ['Drag empty space (select)', 'Move the selection'], ['Long press an object', 'Its menu: new combo, copy, cut, delete'],
+  ['Drag empty space (select)', 'Move the selection'], ['Long press an object', 'Add it to the selection, or take it out'],
   ['Tap a slider node', 'Make it red / white, or delete it'], ['Long press a selected slider', 'Add a node there'],
   ['Double tap', 'Jump to the object; red node while placing a slider'], ['Two-finger swipe', 'Seek'],
-  ['Pinch (playfield)', 'Distance spacing'], ['Pinch (timeline)', 'Zoom'], ['Long press + drag (timeline)', 'Box select'],
+  ['Pinch (playfield)', 'Distance spacing'], ['Pinch (timeline)', 'Zoom'], ['Long press + drag', 'Add a box to the selection'],
   ['Two / three-finger tap', 'Undo / redo'], ['Jog strip', 'Drag to step through the beat ticks'],
   ['… button', 'Sticky Ctrl (multi-select), Alt (distance snap) and Shift'],
 ]];

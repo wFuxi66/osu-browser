@@ -82,6 +82,17 @@ export function undoTap(fingers: number, undo: () => void, redo: () => void) {
   navigator.vibrate?.(10);
 }
 
+/**
+ * What two fingers on the playfield mean: a sideways swipe seeks, a pinch changes the spacing (where that applies).
+ * Fingers report one at a time, so a fast swipe briefly looks like a pinch: the gap has to change clearly more than the
+ * fingers travel.
+ */
+export function pinchIntent(dx: number, spread: number, spacing: boolean): 'seek' | 'spacing' | null {
+  const travel = Math.abs(dx);
+  if (spacing && (spread > 48 || (spread > 20 && spread > travel * 3))) return 'spacing';
+  return travel > 20 && spread < travel ? 'seek' : null;
+}
+
 /** The browser's own dblclick after two taps is ignored: TouchGesture reports double taps itself. */
 export function touchedRecently() {
   return performance.now() - lastTouchAt < 1000;
@@ -110,7 +121,7 @@ export interface GestureHandlers {
   leave?(): void;
   doubleTap?(x: number, y: number): void;
   /** Two fingers: `dx` is how far their midpoint moved, `scale` the change in their spread. */
-  pinch?: { start(): void; update(dx: number, scale: number): void; end(): void };
+  pinch?: { start(): void; /** Travel of the fingers' middle and change of the gap between them, in px, and that gap as a ratio. */ update(dx: number, scale: number, spread: number): void; end(): void };
   /** Two or three fingers tapped together (undo / redo). */
   multiTap?(fingers: number): void;
 }
@@ -160,7 +171,7 @@ export class TouchGesture {
       if (this.fingers.size < 2) return;
       const s = this.spread();
       if (Math.abs(s.mid - this.pinch0.mid) > TAP_SLOP || Math.abs(s.dist / this.pinch0.dist - 1) > 0.1) this.multi.moved = true;
-      this.h.pinch!.update(s.mid - this.pinch0.mid, s.dist / this.pinch0.dist);
+      this.h.pinch!.update(s.mid - this.pinch0.mid, s.dist / this.pinch0.dist, Math.abs(s.dist - this.pinch0.dist));
       return;
     }
     if (this.fingers.size !== 1) return;
@@ -273,12 +284,16 @@ export function attachTouch(el: HTMLElement, h: GestureHandlers): () => void {
   const cancel = (e: PointerEvent) => {
     if (e.pointerType === 'touch') g.cancel(e.pointerId);
   };
+  // Chrome takes a quick drag for a scroll that glides on, and ignores the next tap anywhere for half a second.
+  const noGlide = (e: Event) => e.preventDefault();
+  el.addEventListener('touchmove', noGlide, { passive: false });
   el.addEventListener('pointerdown', down);
   el.addEventListener('pointermove', move);
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', cancel);
   return () => {
     clearTimeout(timer);
+    el.removeEventListener('touchmove', noGlide);
     el.removeEventListener('pointerdown', down);
     el.removeEventListener('pointermove', move);
     el.removeEventListener('pointerup', up);

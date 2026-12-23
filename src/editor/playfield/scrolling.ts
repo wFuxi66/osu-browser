@@ -1,4 +1,4 @@
-// Shared drawing for the scrolling compose views (mania, catch, taiko).
+// Shared drawing for the compose views, mostly the scrolling ones (mania, catch, taiko).
 import { redLineAt, tickColour, tickDivisorOf } from '../../osu/timing';
 import type { Beatmap } from '../../osu/types';
 
@@ -43,4 +43,13 @@ export function drawBeatLines(
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+}
+
+/** The rectangle dragged over empty space to select, between two corners. */
+export function drawSelectBox(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = 1;
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
 }

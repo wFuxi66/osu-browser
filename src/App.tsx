@@ -1,7 +1,6 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useSyncExternalStore, type ComponentType } from 'react';
 import { hitsounds } from './audio/hitsounds';
 import { music } from './audio/music';
-import { EditorShell } from './editor/ui/EditorShell';
 import { Toasts } from './editor/ui/Toasts';
 import { editor, useEditor } from './editor/store';
 import { cloud } from './project/cloud';
@@ -10,7 +9,6 @@ import { openMapLink, takeMapLink } from './project/deeplink';
 import { skins } from './skin/skin';
 import { applySkinCursor } from './skin/cursor';
 import { MainMenu } from './menu/MainMenu';
-import { Player } from './play/Player';
 import { SongSelect } from './songselect/SongSelect';
 import { useBackButton } from './ui/backButton';
 import { screens, useScreens } from './ui/screens';
@@ -18,6 +16,27 @@ import { OptionsPanel } from './ui/OptionsPanel';
 import { PromptHost } from './ui/PromptHost';
 import { VolumeControl } from './ui/VolumeControl';
 import { FullscreenButton, RotateHint } from './ui/TouchChrome';
+
+/**
+ * A screen in its own script, so the menu starts without it. App loads it once the menu is up; opening it when that
+ * failed (a deploy replaced the file) reloads the page into the new version, before there is anything to lose.
+ * Offline, the reload waits for the connection.
+ */
+const loadFailed = () => {
+  if (navigator.onLine) location.reload();
+  else {
+    editor.closeProject();
+    editor.toast('The editor is not downloaded yet. It loads as soon as you are back online.', 'error');
+    window.addEventListener('online', () => location.reload(), { once: true });
+  }
+  return new Promise<never>(() => undefined);
+};
+const screen = <P,>(load: () => Promise<ComponentType<P>>) =>
+  lazy(() => load().then((c) => ({ default: c }), loadFailed));
+const loadEditor = () => import('./editor/ui/EditorShell').then((m) => m.EditorShell);
+const loadPlayer = () => import('./play/Player').then((m) => m.Player);
+const EditorShell = screen(loadEditor);
+const Player = screen(loadPlayer);
 
 export function useCloud() {
   return useSyncExternalStore(
@@ -55,6 +74,7 @@ export function App() {
     // Deleted maps past their 30 days (or crowding storage) go for good.
     void cleanUpTrash().catch(() => undefined);
     void skins.use(editor.prefs.skin);
+    void Promise.all([loadEditor(), loadPlayer()]).catch(() => undefined);
     // The AudioContext can only start after a user gesture.
     const unlock = () => {
       hitsounds.unlock();
@@ -67,7 +87,7 @@ export function App() {
   return (
     <>
       {ed.hasProject ? (
-        ed.session === 'play' ? <Player mode="play" /> : <EditorShell />
+        <Suspense>{ed.session === 'play' ? <Player mode="play" /> : <EditorShell />}</Suspense>
       ) : scr.screen === 'menu' ? (
         <MainMenu />
       ) : (

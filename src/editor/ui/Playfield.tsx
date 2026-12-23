@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react';
 import { music } from '../../audio/music';
 import { findFile } from '../../project/project';
 import { onFrame, redrawNext } from '../playback';
+import { fitCanvas } from './fitCanvas';
+import { activePlayfield } from './menuState';
 import { CatchMode } from '../playfield/catchMode';
-import { closeObjectMenu } from '../playfield/objectMenu';
 import { ManiaMode } from '../playfield/maniaMode';
 import { StdMode } from '../playfield/stdMode';
 import { TaikoMode } from '../playfield/taikoMode';
@@ -11,7 +12,7 @@ import type { PlayfieldMode } from '../playfield/types';
 import { editor } from '../store';
 import { fitFrame, storyboard, type SbFrame } from '../storyboard/runtime';
 import { video } from '../video';
-import { attachTouch, canvasDpr, touchMods, touchedRecently, undoTap } from '../../ui/touch';
+import { attachTouch, pinchIntent, touchMods, touchedRecently, undoTap } from '../../ui/touch';
 
 /** How far above the finger (CSS px) the placement cursor sits on touch. */
 const CURSOR_LIFT = 50;
@@ -20,9 +21,6 @@ const CURSOR_LIFT = 50;
 const EDGE_ZONE = 48;
 /** Scroll speed with the cursor at or past the edge, in screen px per second. */
 const EDGE_SPEED = 1500;
-
-/** The active compose surface, exposed so keyboard shortcuts can reach it (Escape/Enter). */
-export const activePlayfield: { current: PlayfieldMode | null } = { current: null };
 
 // Weak: every open reads a map's files again as new Blobs, so a closed map's background must go with them.
 const bgCache = new WeakMap<Blob, HTMLImageElement>();
@@ -105,13 +103,8 @@ export function Playfield() {
       return mode!;
     };
 
-    const ro = new ResizeObserver(() => {
-      const dpr = canvasDpr();
-      w = canvas.clientWidth;
-      h = canvas.clientHeight;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ro = fitCanvas(canvas, ctx, (cw, ch) => {
+      [w, h] = [cw, ch];
       // The bars scale with the stage, so they only change size when the canvas does.
       const r = canvas.getBoundingClientRect();
       const top = canvas.parentElement?.querySelector('.ed-top')?.getBoundingClientRect();
@@ -124,10 +117,8 @@ export function Playfield() {
         return px && px + (parseFloat(stage.getPropertyValue(inset)) || 0);
       };
       bars = { top: top ? top.bottom - r.top : 0, bottom: bottom ? r.bottom - bottom.top : 0, left: side('--side-l', 'padding-left'), right: side('--side-r', 'padding-right') };
-      redrawNext();
       mode?.layout(w, h, bars);
     });
-    ro.observe(canvas);
 
     const off = onFrame((t) => {
       if (!editor.hasProject || !w) return;
@@ -234,7 +225,7 @@ export function Playfield() {
       keyMods = e;
       syncMods(e);
     };
-    // Touch: a long press is the right click (on an object, its menu; none while a placement previews), placement
+    // Touch: a long press is the right click (on an object, it selects; none while a placement previews), placement
     // tools preview under the finger and place on lift,
     // a two-finger horizontal swipe seeks like the wheel (swiping left moves forward in time), and a pinch changes
     // distance spacing like Alt + wheel. Placing an object moves the playhead on afterwards (see editor.advanceAfterPlace).
@@ -255,7 +246,6 @@ export function Playfield() {
       press: (x, y, kind) => {
         if (!editor.hasProject || liveTouch()) return;
         syncMods(keyMods);
-        closeObjectMenu();
         if (kind === 'tap' && editor.leavePlacement(ensureMode().inPlayfield?.(x, lift(y)) === false)) return;
         ensureMode().pointerDown(x, lift(y), kind === 'long' ? 2 : 0, kind === 'drag');
       },
@@ -273,11 +263,11 @@ export function Playfield() {
           pinchKind = null;
           ds0 = editor.hasProject ? editor.bm.editor.distanceSpacing : 1;
         },
-        update: (dx, scale) => {
+        update: (dx, scale, spread) => {
           if (!editor.hasProject) return;
           // Whichever moves first decides: a swipe seeks, a pinch changes distance spacing (osu! and catch only).
           const dsModes = editor.bm.general.mode === 0 || editor.bm.general.mode === 2;
-          if (!pinchKind) pinchKind = dsModes && Math.abs(scale - 1) > 0.12 ? 'spacing' : Math.abs(dx) > 20 ? 'seek' : null;
+          pinchKind ??= pinchIntent(dx, spread, dsModes);
           if (pinchKind === 'spacing') {
             const ds = Math.round(ds0 * scale * 10) / 10;
             if (ds !== editor.bm.editor.distanceSpacing) {

@@ -266,6 +266,7 @@ function useMenus(): { menus: [string, Item[]][]; caption: string } {
     { label: 'Snaking sliders', checked: p.snakingSliders, action: () => ed.setPrefs({ snakingSliders: !p.snakingSliders }) },
     { label: 'Hit animations', checked: p.showHitAnimations, action: () => ed.setPrefs({ showHitAnimations: !p.showHitAnimations }) },
     { label: 'Follow points', checked: p.showFollowPoints, action: () => ed.setPrefs({ showFollowPoints: !p.showFollowPoints }) },
+    { label: 'Stacking', checked: p.stacking, disabled: mode !== 0, action: () => ed.setPrefs({ stacking: !p.stacking }) },
     { label: 'Timeline waveform', checked: p.showWaveform, action: () => ed.setPrefs({ showWaveform: !p.showWaveform }) },
     sep,
     { label: 'Options...', action: () => options.show('editor') },

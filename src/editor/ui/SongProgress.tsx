@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { music } from '../../audio/music';
-import { onFrame, redrawNext } from '../playback';
+import { onFrame } from '../playback';
+import { fitCanvas } from './fitCanvas';
 import { editor } from '../store';
-import { canvasDpr } from '../../ui/touch';
 
 /** The full-song overview bar: bookmarks, timing points, kiai, breaks, preview point. Click/drag to seek. */
 export function SongProgress() {
@@ -13,16 +13,7 @@ export function SongProgress() {
     const ctx = canvas.getContext('2d')!;
     let w = 0;
     let h = 0;
-    const ro = new ResizeObserver(() => {
-      const dpr = canvasDpr();
-      w = canvas.clientWidth;
-      h = canvas.clientHeight;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      redrawNext();
-    });
-    ro.observe(canvas);
+    const ro = fitCanvas(canvas, ctx, (cw, ch) => ([w, h] = [cw, ch]));
 
     // The marks only change with the map, and a map can have a thousand timing points: they're drawn once into this
     // layer, and each frame copies it under the playhead.

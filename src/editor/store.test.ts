@@ -114,3 +114,76 @@ describe('the reference difficulty', () => {
     expect(editor.reference).toBeNull();
   });
 });
+
+const circle = (id: number, time: number) => ({ kind: 'circle' as const, id, time, x: 100, y: 100, newCombo: false, comboSkip: 0, hitSound: 0, sample: { normalSet: 0, additionSet: 0, index: 0, volume: 0, filename: '' } });
+
+describe('the View and Timing menus', () => {
+  beforeEach(async () => {
+    await editor.openProject(project([14]));
+    editor.commit((b) => void (b.hitObjects = [circle(1, 1000), circle(2, 1100), circle(3, 12000)] as unknown as typeof b.hitObjects));
+  });
+
+  it('Stacking off shows every object where it is', () => {
+    const height = () => editor.processed.info.get(1)!.stackHeight;
+    editor.prefs = { ...editor.prefs, stacking: true };
+    expect(height()).toBe(1);
+    editor.prefs = { ...editor.prefs, stacking: false };
+    expect(height()).toBe(0);
+    editor.prefs = { ...editor.prefs, stacking: true };
+    expect(height()).toBe(1);
+  });
+
+  it('Remove Bookmark takes only the nearest one, within 2 seconds', () => {
+    editor.commit((b) => void (b.editor.bookmarks = [1000, 2500, 9000]));
+    editor.removeBookmark(2000);
+    expect(editor.bm.editor.bookmarks).toEqual([1000, 9000]);
+    editor.removeBookmark(5000);
+    expect(editor.bm.editor.bookmarks).toEqual([1000, 9000]);
+  });
+
+  it('Insert Break replaces the break it overlaps', () => {
+    editor.commit((b) => void (b.events.breaks = [{ start: 4000, end: 6000 }]));
+    music.time = 5000;
+    editor.insertBreak();
+    expect(editor.bm.events.breaks).toHaveLength(1);
+    expect(editor.bm.events.breaks[0].start).toBe(1300);
+    music.time = 0;
+  });
+});
+
+it('pasting with a placement tool goes back to Select, so right-click acts on what comes next', async () => {
+  await editor.openProject(project([14]));
+  editor.commit((b) => void (b.hitObjects = [circle(1, 1000)] as unknown as typeof b.hitObjects));
+  editor.select([1]);
+  editor.copy();
+  editor.setTool('circle');
+  editor.paste();
+  expect(editor.tool).toBe('select');
+});
+
+it('leaving in the middle of a drag asks to save it, and the next map can undo', async () => {
+  await editor.openProject(project([14]));
+  prompt.answer = 'no';
+  editor.beginChange();
+  await editor.exitEditor();
+  expect(editor.changing).toBe(false);
+  await editor.openProject(project([14]));
+  editor.commit((b) => void (b.metadata.title = 'x'));
+  expect(editor.canUndo).toBe(true);
+  prompt.answer = 'yes';
+});
+
+it('Clone lands after the selection, on the same beat of the measure', async () => {
+  await editor.openProject(project([14]));
+  editor.commit((b) => {
+    b.timingPoints = [{ time: 0, beatLength: 500, meter: 4, sampleSet: 0, sampleIndex: 0, volume: 60, uninherited: true, kiai: false, omitFirstBarLine: false }];
+    b.hitObjects = [0, 500, 1000, 1500, 2000, 2500].map((t, i) => circle(9001 + i, t)) as unknown as typeof b.hitObjects;
+  });
+  editor.select([9001, 9002]);
+  editor.cloneSelection();
+  expect(editor.selectedObjects.map((o) => o.time)).toEqual([2000, 2500]);
+  editor.undo();
+  editor.selectAll();
+  editor.cloneSelection();
+  expect(editor.selectedObjects[0].time).toBe(4000);
+});

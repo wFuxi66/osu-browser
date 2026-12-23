@@ -160,7 +160,7 @@ export function PolygonDialog() {
 
 export function StreamDialog() {
   const ed = useEditor();
-  const [by, setBy] = useState<'divisor' | 'count'>('divisor');
+  const [by, setBy] = useState<'divisor' | 'count' | 'distance'>('divisor');
   const [divisor, setDivisor] = useState(ed.beatDivisor);
   const [count, setCount] = useState(8);
   const [keepSounds, setKeepSounds] = useState(true);
@@ -173,11 +173,15 @@ export function StreamDialog() {
       if (s.kind !== 'slider') continue;
       const span = sliderSpanDuration(bm, s);
       const total = span * s.slides;
-      const step = by === 'divisor' ? beatLengthAt(bm, s.time) / divisor : total / Math.max(1, count - 1);
-      for (let t = s.time, i = 0; t <= s.time + total + 1; t += step, i++) {
-        const pos = sliderPositionAtSpan(s, Math.min(s.slides, (t - s.time) / span));
-        const edgeIndex = Math.round((t - s.time) / span);
-        const atEdge = Math.abs(s.time + edgeIndex * span - t) < 2;
+      const step = by === 'count' ? total / Math.max(1, count - 1) : beatLengthAt(bm, s.time) / divisor;
+      // By distance snap: a circle each tick, but the snap's distance apart along the slider, so it may end sooner or later.
+      const spans = by === 'distance' ? expectedDistance(s.time, s.time + step) / s.length : step / span;
+      if (!(spans > 0)) continue;
+      for (let i = 0; i * spans <= s.slides + 1 / span; i++) {
+        const t = s.time + i * step;
+        const pos = sliderPositionAtSpan(s, Math.min(s.slides, i * spans));
+        const edgeIndex = Math.round(i * spans);
+        const atEdge = Math.abs(edgeIndex - i * spans) * span < 2;
         created.push({
           id: newObjectId(),
           kind: 'circle',
@@ -207,9 +211,12 @@ export function StreamDialog() {
         <GroupBox title="Spacing">
           <div className="tsd-custom">
             <Radio name="sby" label="Beat snap divisor" checked={by === 'divisor'} onChange={() => setBy('divisor')} />
-            <select value={divisor} disabled={by !== 'divisor'} onChange={(e) => setDivisor(Number(e.target.value))}>
+            <select value={divisor} disabled={by === 'count'} onChange={(e) => setDivisor(Number(e.target.value))}>
               {DIVISORS.map((d) => <option key={d} value={d}>1/{d}</option>)}
             </select>
+          </div>
+          <div className="tsd-custom">
+            <Radio name="sby" label={`Distance snap (${ed.bm.editor.distanceSpacing}x)`} checked={by === 'distance'} onChange={() => setBy('distance')} />
           </div>
           <div className="tsd-custom">
             <Radio name="sby" label="Number of objects" checked={by === 'count'} onChange={() => setBy('count')} />

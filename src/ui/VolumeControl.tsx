@@ -4,7 +4,7 @@
 // In the editor, Alt+wheel only reaches it in the bottom-right corner; elsewhere it stays the editor's.
 import { useEffect, useRef, useState } from 'react';
 import { editor, useEditor } from '../editor/store';
-import { activePlayfield } from '../editor/ui/Playfield';
+import { activePlayfield } from '../editor/ui/menuState';
 import { gameplay } from '../play/session';
 import type { Prefs } from '../project/storage';
 import { screens } from './screens';

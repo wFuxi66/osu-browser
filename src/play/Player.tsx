@@ -541,6 +541,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       )}
       {mode === 'test' && (
         <div className="player-testbar">
+          <button className="player-testbar-exit" onClick={quit}>‹ Editor</button>
           <span className="player-testbar-mods">
             {TEST_MODS.map((id) => (
               <button

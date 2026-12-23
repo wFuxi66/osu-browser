@@ -63,7 +63,7 @@ npm run dev     # http://localhost:5173
 - **Video conversion**: [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (FFmpeg with libx264).
 - **Beatmap mirrors**: [osu.direct](https://osu.direct) (search and downloads), [nerinyan](https://nerinyan.moe) and [catboy.best](https://catboy.best) (downloads).
 - **Font**: [Ubuntu](https://design.ubuntu.com/font), standing in for stable's Aller. Icons are drawn in SVG.
-- **Maps in the screenshots**: KIRARI MAGIC SHOW and THE BEAT GARDEN - Escort, mapped by Fuxi66, and Camellia feat. Evil Neuro - Neurotoxin, mapped by Amefystol. Songs and artwork belong to their owners.
+- **Maps in the screenshots**: KIRARI MAGIC SHOW, THE BEAT GARDEN - Escort and [Evil Neuro - Neurotoxin](https://osu.ppy.sh/beatmapsets/2656998), all hosted by Fuxi66. Songs and artwork belong to their owners.
 - Built with [React](https://react.dev), [Vite](https://vite.dev), [Hono](https://hono.dev) and [JSZip](https://stuk.github.io/jszip/).
 
 No files are copied from an osu! install. This project isn't affiliated with or endorsed by ppy Pty Ltd.

@@ -2,6 +2,7 @@
 // has that the running one doesn't, so add a line with each change worth telling players about (the build puts
 // this list in the service worker too). Lines are matched by their text: don't reword one that has shipped.
 export const CHANGELOG: string[] = [
+  'Editor on a phone: the playback speed button opens all the speeds, and they stay open, so going between 25% and 100% is one tap. Tap the current speed to close them.',
   'Test play: changing a mod no longer restarts the test. The map carries on from where it is, with your score and combo.',
   'Editor on a phone: a bigger playfield. Like stable, objects at its top and bottom edges run under the bars, and you can still see them.',
   'Play osu!standard on a phone or tablet: like in osu!lazer and osu!droid, tap circles and hold sliders directly, or aim with one finger and tap anywhere with others. There is a pause button too.',

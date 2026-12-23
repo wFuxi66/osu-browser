@@ -561,14 +561,23 @@ export function jumpToTimestamp(text: string) {
 
 const RATES = [0.25, 0.5, 0.75, 1, 1.5];
 
+/** Phone: the speed unfolds into all of them, which stay open to compare speeds; tapping the current one folds them. */
 function SpeedButton() {
   const ed = useEditor();
-  const i = RATES.findIndex((r) => Math.abs(music.rate - r) < 0.001);
-  return (
-    <button className={`ed-speed ${i === 3 ? '' : 'lit'}`} onClick={() => ed.setPlaybackRate(RATES[(i + RATES.length - 1) % RATES.length])} title="Playback rate">
-      {Math.round(music.rate * 100)}%
+  const [open, setOpen] = useState(false);
+  const is = (r: number) => Math.abs(music.rate - r) < 0.001;
+  if (!open) {
+    return (
+      <button className={`ed-speed ${is(1) ? '' : 'lit'}`} onClick={() => setOpen(true)} aria-expanded={false} title="Playback rate">
+        {Math.round(music.rate * 100)}%
+      </button>
+    );
+  }
+  return RATES.map((r) => (
+    <button key={r} className={`ed-speed ${is(r) ? 'on' : ''}`} onClick={() => (is(r) ? setOpen(false) : ed.setPlaybackRate(r))} aria-pressed={is(r)}>
+      {r * 100}%
     </button>
-  );
+  ));
 }
 
 function BottomBar() {
@@ -577,7 +586,7 @@ function BottomBar() {
   useEffect(() => music.onChange(() => force((n) => n + 1)), []);
   const phone = usePhone();
   if (phone) {
-    // Phone: undo, redo, test and save in thumb reach, and one speed button that steps 100 → 75 → 50 → 25 → 150%.
+    // Phone: undo, redo, test and save in thumb reach, and one speed button that unfolds into all speeds.
     return (
       <div className="ed-bottom">
         <TimeDisplay />

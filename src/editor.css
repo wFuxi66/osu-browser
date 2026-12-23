@@ -365,4 +365,5 @@
 [data-phone] .ed-transport { gap: 2px; padding-right: 6px; }
 [data-phone] .ed-transport button { min-width: 44px; height: 40px; }
 [data-phone] .screen-compose .ed-transport button { height: 34px; }
-[data-phone] .ed-speed { font-size: 12px; }
+[data-phone] .ed-transport .ed-speed[class] { font-size: 12px; border-radius: 8px; background: rgba(30,30,36,0.8); }
+[data-phone] .ed-transport .ed-speed.on.on { background: #1b8ff0; color: #fff; }

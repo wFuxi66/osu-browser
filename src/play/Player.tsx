@@ -539,9 +539,10 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
           onBack={quit}
         />
       )}
+      {/* A finger that lands while another is down never makes a click. */}
+      {mode === 'test' && <button className="player-test-exit" onClick={quit} onPointerUp={(e) => !e.isPrimary && quit()}>‹ Editor</button>}
       {mode === 'test' && (
         <div className="player-testbar">
-          <button className="player-testbar-exit" onClick={quit}>‹ Editor</button>
           <span className="player-testbar-mods">
             {TEST_MODS.map((id) => (
               <button

@@ -5,7 +5,7 @@ import { serializeBeatmap } from '../../osu/serializer';
 import { cloud } from '../../project/cloud';
 import { downloadBlob, downloadText, exportOsz, osuFilename, oszFilename } from '../../project/project';
 import { options } from '../../ui/options';
-import { enterFullscreen } from '../../ui/TouchChrome';
+import { enterFullscreen, leaveFullscreen } from '../../ui/TouchChrome';
 import { confirmBox, inputBox } from '../../ui/prompt';
 import { autoBreaks } from '../breaks';
 import { DIVISORS } from '../shortcuts';
@@ -129,7 +129,8 @@ export function PhoneMenu() {
     <button className={active ? 'active' : ''} onClick={() => { done(); go(); }}>{label}</button>
   );
   const items: Item[] = menus.map(([label, submenu]) => ({ label, submenu }));
-  if (document.fullscreenEnabled && !document.fullscreenElement) items.unshift({ label: 'Fullscreen (more room)', action: () => void enterFullscreen() }, sep);
+  if (document.fullscreenElement) items.unshift({ label: 'Leave fullscreen', action: leaveFullscreen }, sep);
+  else if (document.fullscreenEnabled) items.unshift({ label: 'Fullscreen (more room)', action: () => void enterFullscreen() }, sep);
   return (
     <div className="ed-phone-menu" ref={ref}>
       <button className={`ed-phone-menu-btn ${open ? 'open' : ''}`} onClick={() => setOpenMenu(open ? null : PHONE_MENU)} title="Menu">

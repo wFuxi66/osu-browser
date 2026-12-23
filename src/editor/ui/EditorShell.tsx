@@ -372,15 +372,12 @@ function ComposeRight() {
 // ------------------------------------------------------------------ phone
 
 /**
- * Mapping on a phone held sideways. Height is what limits the playfield there, so nothing sits above or below it but
- * the timeline: time and tools are on the left, what applies to the next object or the selection on the right, and
+ * Mapping on a phone held sideways. Height is what limits the playfield there, so only the timeline sits above it
+ * and a slim song bar below: time and tools are on the left, what applies to the next object or the selection on the right, and
  * the rest in the toolbox.
  */
 function PhoneCompose() {
   const ed = useEditor();
-  const [song, setSong] = useState(false);
-  const time = useRef<HTMLButtonElement>(null);
-  useEffect(() => onFrame((t) => void (time.current && (time.current.textContent = formatTimestamp(t)))), []);
   const mode = ed.bm.general.mode;
   const s = ed.selectionHitsoundState();
   const placing = ed.tool !== 'select';
@@ -405,7 +402,6 @@ function PhoneCompose() {
           </select>
           <JogStrip />
           <PlayButton />
-          <button className="ph-time" ref={time} onClick={() => setSong(!song)} title="Show the song bar" />
         </div>
       </div>
       <div className="ph-side right">
@@ -435,16 +431,11 @@ function PhoneCompose() {
         )}
       </div>
       <NodeMenuPopup />
-      {song && (
-        <div className="ed-bottom ph-song">
-          <TimeDisplay />
-          <div className="ed-progress"><SongProgress /></div>
-          <div className="ed-transport">
-            <SpeedButton />
-            <button onClick={() => setSong(false)} aria-label="Close the song bar">✕</button>
-          </div>
-        </div>
-      )}
+      <div className="ed-bottom">
+        <TimeDisplay />
+        <div className="ed-progress"><SongProgress /></div>
+        <div className="ed-transport"><SpeedButton /></div>
+      </div>
     </>
   );
 }

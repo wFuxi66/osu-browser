@@ -26,10 +26,24 @@ export function RotateHint() {
   );
 }
 
+// The browser drops fullscreen by itself (a back swipe, a file picker, switching apps) and only lets a tap bring it
+// back: once entered, any tap does, until it's left from the menu. On click, after the tapped button's own action, which
+// may need the tap for itself (a file picker).
+let wanted = false;
+window.addEventListener('click', () => {
+  if (wanted && !document.fullscreenElement) void enterFullscreen();
+});
+
+export function leaveFullscreen() {
+  wanted = false;
+  void document.exitFullscreen().catch(() => undefined);
+}
+
 /** Fullscreen hides the browser bars (Android); also locks a phone in landscape where the browser allows it. */
 export async function enterFullscreen() {
   try {
     await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    wanted = true;
     if (Math.min(screen.width, screen.height) < 600) await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape');
   } catch {
     // Refused or unsupported: the page still works in the browser window.

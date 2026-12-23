@@ -1,4 +1,5 @@
 import { toOsu, type View } from '../render/draw';
+import { circleRadius } from '../../osu/processing';
 import { editor, PLAYFIELD_H, PLAYFIELD_W } from '../store';
 import { StdPlayfield } from './stdPlayfield';
 import { touchedRecently } from '../../ui/touch';
@@ -26,12 +27,14 @@ export class StdMode implements PlayfieldMode {
     let scale = Math.min(w / 640, h / 480);
     let oy = (h - PLAYFIELD_H * scale) / 2 + 24 * scale;
     const ox = (w - PLAYFIELD_W * scale) / 2;
-    // Phone layout: the controls live in columns at the sides, and the playfield takes all the room between them.
+    // Phone layout: the controls live in columns at the sides, and the playfield takes all the room between them,
+    // less a circle's radius on each side so objects on its edges stay whole.
     if (bars?.left || bars?.right) {
       const left = bars.left ?? 0;
       const roomW = w - left - (bars.right ?? 0) - 8;
       const roomH = h - bars.top - bars.bottom - 8;
-      scale = Math.min(roomW / PLAYFIELD_W, roomH / PLAYFIELD_H);
+      const edge = 2 * circleRadius(editor.bm.difficulty.circleSize);
+      scale = Math.min(roomW / (PLAYFIELD_W + edge), roomH / (PLAYFIELD_H + edge));
       this.view = { scale, ox: left + 4 + (roomW - PLAYFIELD_W * scale) / 2, oy: bars.top + 4 + (roomH - PLAYFIELD_H * scale) / 2 };
       return;
     }

@@ -328,13 +328,13 @@
 [data-phone] .ed-phone-sheet .wm-list.sub { border-top: none; }
 [data-phone] .wm-shortcut { display: none; }
 
-/* Compose: only the timeline above the playfield, everything else in two columns at each side. A column takes a
+/* Compose: only the timeline above the playfield and a slim song bar below it, everything else in two columns at each side. A column takes a
    quarter of the width the 4:3 playfield leaves over. */
-[data-phone] .screen-compose { --top-h: 48px; --side-l: 108px; --side-r: 108px; --col: clamp(46px, calc((100vw - var(--sa-l) - var(--sa-r) - (100dvh - 52px) * 1.334) / 4 - 7px), 68px); }
+[data-phone] .screen-compose { --top-h: 48px; --bottom-h: calc(34px + var(--sa-b, 0px)); --side-l: 108px; --side-r: 108px; --col: clamp(46px, calc((100vw - var(--sa-l) - var(--sa-r) - (100dvh - 86px) * 1.334) / 4 - 7px), 68px); }
 [data-phone] .screen-compose .ed-top { grid-template-columns: 92px minmax(0, 1fr) 138px; }
 [data-phone] .ed-top .ed-quick { height: 100%; padding: 0; gap: 0; }
 [data-phone] .ed-quick button { width: 46px; }
-.ph-side { position: absolute; z-index: 4; top: calc(var(--top-h) + 4px); bottom: calc(var(--sa-b) + 4px); display: flex; gap: 4px; pointer-events: none; }
+.ph-side { position: absolute; z-index: 4; top: calc(var(--top-h) + 4px); bottom: calc(var(--bottom-h) + 4px); display: flex; gap: 4px; pointer-events: none; }
 .ph-side.left { left: calc(var(--sa-l) + 4px); }
 .ph-side.right { right: calc(var(--sa-r) + 4px); }
 .ph-side > * { pointer-events: auto; }
@@ -355,8 +355,6 @@
 .ph-divisor { flex: none; width: 100%; height: 40px; padding: 0; border: none; border-radius: 10px; background: rgba(30,30,36,0.8); color: #fff; font-size: 15px; text-align: center; text-align-last: center; appearance: none; }
 .ph-side .ed-jog { border-radius: 14px; }
 .ph-side .ed-thumb-play { width: 100%; height: 54px; border-radius: 16px; }
-.ph-time { flex: none; height: 26px; padding: 0; border: none; border-radius: 8px; background: rgba(30,30,36,0.8); color: #fff; font-size: 11px; font-variant-numeric: tabular-nums; }
-[data-phone] .ph-song { z-index: 8; height: calc(48px + var(--sa-b)); background: rgba(16,16,20,0.96); }
 
 [data-phone] .ed-time { width: auto; padding: 0 10px 0 8px; gap: 6px; }
 [data-phone] .ed-time-value { font-size: 13px; }
@@ -364,4 +362,5 @@
 [data-phone] .ed-progress { margin-right: 8px; }
 [data-phone] .ed-transport { gap: 2px; padding-right: 6px; }
 [data-phone] .ed-transport button { min-width: 44px; height: 40px; }
+[data-phone] .screen-compose .ed-transport button { height: 34px; }
 [data-phone] .ed-speed { font-size: 12px; }

@@ -2,6 +2,11 @@
 // has that the running one doesn't, so add a line with each change worth telling players about (the build puts
 // this list in the service worker too). Lines are matched by their text: don't reword one that has shipped.
 export const CHANGELOG: string[] = [
+  'Test play on a phone or tablet: the button back to the editor is bright, in the top left corner, and works while another finger is still on the screen.',
+  'Editor on a phone: the song bar is always at the bottom of the screen: drag it to move through the whole song.',
+  'On a phone or tablet: when the browser drops out of fullscreen, your next tap brings it back. To leave it for good, use Leave fullscreen in the editor menu on a phone.',
+  'Editor on a phone: objects at the edges of the playfield are no longer cut off by the screen or the timeline.',
+  'Editor: moving through the song while it plays is smooth: the timeline stays under your finger, and the music carries on when you let go.',
   'Song select: the edit and play button is no longer cut off by the corner of the screen, and Edit has a clearer icon in the main menu.',
   'Editor: Undo, Redo, Save and Exit are always on screen, on computers, tablets and phones. Save turns yellow while there are unsaved changes.',
   'Editor: clearer tool and hitsound icons, and the details of a selected object no longer cover the buttons.',

@@ -117,7 +117,6 @@ export function Playfield() {
         return px && px + (parseFloat(stage.getPropertyValue(inset)) || 0);
       };
       bars = { top: top ? top.bottom - r.top : 0, bottom: bottom ? r.bottom - bottom.top : 0, left: side('--side-l', 'padding-left'), right: side('--side-r', 'padding-right') };
-      mode?.layout(w, h, bars);
     });
 
     const off = onFrame((t) => {

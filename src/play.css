@@ -90,6 +90,8 @@
 .player-testbar button { pointer-events: auto; }
 [data-phone] .player-testbar { top: 52px; bottom: auto; }
 /* Esc's button, for screens without a keyboard: under the HP bar, in the corner the editor's own Exit is in. */
+.player-pause { position: absolute; left: calc(env(safe-area-inset-left, 0px) + 8px); top: calc(var(--u) * 56); width: 44px; height: 44px; padding: 10px; border: 1px solid rgba(255,255,255,0.4); border-radius: 10px; background: rgba(0,0,0,0.45); color: #fff; touch-action: none; }
+.player-pause svg { display: block; width: 100%; height: 100%; }
 .player-test-exit { display: none; }
 [data-touch] .player-test-exit { display: block; position: absolute; left: calc(env(safe-area-inset-left, 0px) + 8px); top: calc(var(--u) * 56); height: 44px; padding: 0 16px; border: 1px solid rgba(255,255,255,0.5); border-radius: 10px; background: #1b8ff0; color: #fff; font-size: 15px; touch-action: none; }
 [data-touch] .player-testbar > span:last-child { display: none; }

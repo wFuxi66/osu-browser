@@ -326,6 +326,16 @@ export class StdGame {
     return dist(this.cursor, g.pos) <= this.radius;
   }
 
+  /** Whether a circle or slider head still to be hit is on screen at p. */
+  hittableAt(p: Vec2, t: number): boolean {
+    for (let i = this.first; i < this.objs.length; i++) {
+      const g = this.objs[i];
+      if (g.start - this.proc.preempt > t) return false;
+      if (!g.judged && g.o.kind !== 'spinner' && g.head === 'pending' && dist(p, g.pos) <= this.radius) return true;
+    }
+    return false;
+  }
+
   /** A click: the earliest object still waiting for its head takes it (notelock). */
   private tryHit(t: number) {
     let target: GameObject | null = null;

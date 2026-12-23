@@ -19,7 +19,7 @@ It follows stable's flow and shortcuts. Like stable, nothing autosaves: Ctrl+S k
 ## Better than stable
 
 - **Runs anywhere**, installs as an app and works offline.
-- **Made for touch too**: a phone layout built around the largest possible playfield, and a toolbox where you choose which tools stay on screen.
+- **Made for touch too**: a phone layout built around the largest possible playfield, and a toolbox where you choose which tools stay on screen. Play with one finger, or aim with one and tap with others.
 - **Your maps follow you** with optional Google Drive sync. A map changed in two places keeps both versions.
 - **osu!direct without supporter**: search, preview and download sets, plus your own maps when logged in.
 - **Mapping tools built in**: Slider Completionator, Slider Merger, slider to stream, and handles to scale or rotate a selection.

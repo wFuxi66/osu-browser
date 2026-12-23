@@ -2,6 +2,8 @@
 // has that the running one doesn't, so add a line with each change worth telling players about (the build puts
 // this list in the service worker too). Lines are matched by their text: don't reword one that has shipped.
 export const CHANGELOG: string[] = [
+  'Editor on a phone: a bigger playfield. Like stable, objects at its top and bottom edges run under the bars, and you can still see them.',
+  'Play osu!standard on a phone or tablet: like in osu!lazer and osu!droid, tap circles and hold sliders directly, or aim with one finger and tap anywhere with others. There is a pause button too.',
   'Test play on a phone or tablet: the button back to the editor is bright, in the top left corner, and works while another finger is still on the screen.',
   'Editor on a phone: the song bar is always at the bottom of the screen: drag it to move through the whole song.',
   'On a phone or tablet: when the browser drops out of fullscreen, your next tap brings it back. To leave it for good, use Leave fullscreen in the editor menu on a phone.',

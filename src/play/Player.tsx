@@ -18,7 +18,7 @@ import { editor, PLAYFIELD_H, PLAYFIELD_W, useEditor } from '../editor/store';
 import { drawBackground } from '../editor/ui/Playfield';
 import { skinCursorCss } from '../skin/cursor';
 import { skins, textureUrl } from '../skin/skin';
-import { canvasDpr } from '../ui/touch';
+import { canvasDpr, useTouch } from '../ui/touch';
 import { Hud, type BoardEntry } from './hud';
 import { ManiaGame, maniaSpeed } from './maniaGame';
 import { ModIcon } from './ModIcon';
@@ -28,6 +28,7 @@ import { errorStats, gradeOf, scores, type Score } from './scores';
 import { gameplay } from './session';
 import { StdGame } from './stdGame';
 import { TaikoGame } from './taikoGame';
+import { TouchInput } from './touchInput';
 
 type Phase = 'playing' | 'paused' | 'resuming' | 'failed' | 'results';
 
@@ -49,6 +50,7 @@ function downsample(v: number[], n: number): number[] {
 
 export function Player({ mode }: { mode: 'play' | 'test' }) {
   useEditor();
+  const touch = useTouch();
   const selected = useMods(mode);
   // Ctrl+Enter's Autoplay is for this play (and its retries) only.
   const [override] = useState(() => {
@@ -179,6 +181,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
 
     let resumePos: Vec2 | null = null;
     const pause = () => {
+      if (failing) return;
       if (lead) {
         leadPaused = now();
         lead = null;
@@ -412,16 +415,20 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       const slot = slotOf(layoutCode(e));
       if (slot >= 0) release(slot);
     };
-    // Touch: each finger holds M1 or M2 (whichever is free), so one can stay on a slider while another taps, and the
-    // cursor follows the finger that touched last.
+    // osu!taiko and osu!mania: the key each finger holds.
     const fingers = new Map<number, number>();
-    let aimFinger = -1;
+    // osu!standard: fingers hold M1 and M2.
+    const touches = new TouchInput({
+      move: (x, y) => game?.move(toOsu(view, { x, y })),
+      press: (key) => press(key + 2),
+      release: (key) => release(key + 2),
+    });
     // Touch and pen have no system cursor to show, so the canvas draws theirs.
     let mouseAim = !matchMedia('(pointer: coarse)').matches;
     const onMove = (e: PointerEvent) => {
       mouseAim = e.pointerType === 'mouse';
-      if (e.pointerType === 'touch' && e.pointerId !== aimFinger) return;
       if (!game) return;
+      if (e.pointerType === 'touch') return touches.move(e.pointerId, e.clientX - rect.left, e.clientY - rect.top, h / 768);
       if (locked()) {
         // Kept on the screen, like stable confining the cursor to the window.
         const k = prefs.mouseSensitivity / view.scale;
@@ -440,27 +447,24 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
         fingers.set(e.pointerId, slot);
         return press(slot);
       }
-      if (e.pointerType === 'touch') {
-        aimFinger = e.pointerId;
-        // A tap has no move before it: aim where the finger landed before judging the press.
-        onMove(e);
+      if (e.pointerType === 'touch' && game) {
+        mouseAim = false;
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const direct = game.hittableAt(toOsu(view, { x, y }), now());
+        return touches.down(e.pointerId, x, y, direct, x < view.ox || x > w - view.ox);
       }
       if (e.pointerType === 'mouse') lock();
       if (phaseRef.current === 'resuming') return tryResume();
       if (prefs.disableMouseButtons || (e.button !== 0 && e.button !== 2)) return;
-      if (e.pointerType !== 'touch') return press(e.button === 0 ? 2 : 3);
-      const held = new Set(fingers.values());
-      const slot = !held.has(2) ? 2 : !held.has(3) ? 3 : -1;
-      if (slot < 0) return;
-      fingers.set(e.pointerId, slot);
-      press(slot);
+      press(e.button === 0 ? 2 : 3);
     };
     const onUp = (e: PointerEvent) => {
       if (e.pointerType === 'touch') {
+        touches.up(e.pointerId);
         const slot = fingers.get(e.pointerId);
         fingers.delete(e.pointerId);
         if (slot !== undefined) release(slot);
-        if (e.pointerId === aimFinger) aimFinger = [...fingers.keys()].pop() ?? -1;
         return;
       }
       if (e.button === 0 || e.button === 2) game?.release(e.button === 0 ? 2 : 3);
@@ -478,6 +482,8 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     canvas.addEventListener('contextmenu', noMenu);
+    // Without this Chrome can take a quick drag for a scroll and ignore the next tap.
+    canvas.addEventListener('touchmove', noMenu, { passive: false });
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('blur', onBlur);
@@ -492,6 +498,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       canvas.removeEventListener('contextmenu', noMenu);
+      canvas.removeEventListener('touchmove', noMenu);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('blur', onBlur);
@@ -514,7 +521,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
       <canvas ref={ref} />
       {preview && phase === 'playing' && <div className="player-note">osu!catch isn't playable yet: this is an autoplay preview.</div>}
       {skipShown && (
-        <button className="player-skip" onClick={() => c?.skip()}>
+        <button className="player-skip" onClick={() => c?.skip()} onPointerUp={(e) => !e.isPrimary && c?.skip()}>
           {skins.current?.get('play-skip') ? <img src={textureUrl(skins.current.get('play-skip')!)} alt="Skip" /> : <span>Skip &gt;&gt;</span>}
         </button>
       )}
@@ -527,7 +534,7 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
           extra={gameMode === 3 ? <ScrollSpeed /> : undefined}
         />
       )}
-      {phase === 'resuming' && <div className="player-resume-hint">Click the orange circle to resume</div>}
+      {phase === 'resuming' && <div className="player-resume-hint">{touch ? 'Put a finger on' : 'Click'} the orange circle to resume</div>}
       {phase === 'failed' && <PauseMenu fail onRetry={retry} onQuit={quit} />}
       {phase === 'results' && result && meta && (
         <Results
@@ -540,6 +547,11 @@ export function Player({ mode }: { mode: 'play' | 'test' }) {
         />
       )}
       {/* A finger that lands while another is down never makes a click. */}
+      {mode === 'play' && touch && phase === 'playing' && (
+        <button className="player-pause" aria-label="Pause" onClick={() => controls.current?.pause()} onPointerUp={(e) => !e.isPrimary && controls.current?.pause()}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke="currentColor" strokeWidth="4" /></svg>
+        </button>
+      )}
       {mode === 'test' && <button className="player-test-exit" onClick={quit} onPointerUp={(e) => !e.isPrimary && quit()}>‹ Editor</button>}
       {mode === 'test' && (
         <div className="player-testbar">

@@ -4,10 +4,12 @@ osu! (stable) in a browser tab: map and play on any laptop, tablet or phone, wit
 
 **[Open osu!browser](https://osu-browser.vercel.app)**
 
-![The editor on a computer](docs/images/editor.jpg)
+![The main menu](docs/images/menu.jpg)
 
-| On a phone | Test play |
+| Editor | Song select |
 | --- | --- |
+| ![The editor](docs/images/editor.jpg) | ![Song select](docs/images/song-select.jpg) |
+| **On a phone** | **Test play** |
 | ![The editor on a phone](docs/images/phone.jpg) | ![Test play with the Auto mod](docs/images/play.jpg) |
 
 Drop an mp3 to start a new map, or open an `.osz` or a beatmap folder to edit or play it. When you're done, export the `.osz` and open it in osu!. Uploading to the osu! website isn't supported; use the real client for that.
@@ -61,6 +63,7 @@ npm run dev     # http://localhost:5173
 - **Video conversion**: [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (FFmpeg with libx264).
 - **Beatmap mirrors**: [osu.direct](https://osu.direct) (search and downloads), [nerinyan](https://nerinyan.moe) and [catboy.best](https://catboy.best) (downloads).
 - **Font**: [Ubuntu](https://design.ubuntu.com/font), standing in for stable's Aller. Icons are drawn in SVG.
+- **Maps in the screenshots**: KIRARI MAGIC SHOW and THE BEAT GARDEN - Escort, mapped by Fuxi66, and Camellia feat. Evil Neuro - Neurotoxin, mapped by Amefystol. Songs and artwork belong to their owners.
 - Built with [React](https://react.dev), [Vite](https://vite.dev), [Hono](https://hono.dev) and [JSZip](https://stuk.github.io/jszip/).
 
 No files are copied from an osu! install. This project isn't affiliated with or endorsed by ppy Pty Ltd.

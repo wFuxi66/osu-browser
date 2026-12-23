@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { hitsounds } from '../audio/hitsounds';
 import { GLIDE_MS, glideLeft, music, reducedMotion } from '../audio/music';
-import { getSliderPath, sliderVertices, clipBezier } from '../osu/curves';
+import { clipVertices, getSliderPath } from '../osu/curves';
 import { timeOffset } from '../osu/difficulty/objects';
 import { processBeatmap, type ProcessedBeatmap } from '../osu/processing';
 import { objectEndTime, redLineAt, snapTime, sortTimingPoints, stepTick, controlPointAt, beatLengthAt, svAt } from '../osu/timing';
@@ -132,6 +132,7 @@ class Editor {
   private changeMode: 'cheap' | 'freeze' = 'cheap';
   private clipboard: HitObject[] = [];
   private changeOpen = false;
+  private revBeforeChange = 0;
   private dirtyBeforeChange = false;
   /** The map last open in the editor, so song select can return to it. */
   lastOpened: { projectId: string; diffId: string } | null = null;
@@ -335,7 +336,9 @@ class Editor {
 
   /** Esc / File → Exit: back to song select, asking to save first if there are unsaved changes. */
   async exitEditor() {
-    this.endChange(); // a drag still held counts as an edit to ask about
+    // A drag still held counts as an edit to ask about, if it changed anything.
+    if (this.contentRev !== this.revBeforeChange) this.endChange();
+    else this.cancelChange();
     if (await this.resolveUnsaved()) this.closeProject();
   }
 
@@ -671,6 +674,7 @@ class Editor {
     this.changeOpen = true;
     this.changeMode = mode;
     this.dirtyBeforeChange = this.dirty;
+    this.revBeforeChange = this.contentRev;
     // Take the snapshot now, so the first frame of the drag has one to freeze.
     void this.processed;
   }
@@ -907,7 +911,7 @@ class Editor {
   }
 
   selectAll() {
-    this.tool = 'select';
+    this.setTool('select');
     this.select(this.bm.hitObjects.map((o) => o.id));
   }
 
@@ -1228,7 +1232,7 @@ class Editor {
       return o;
     });
     this.commit((bm) => bm.hitObjects.push(...pasted));
-    this.tool = 'select';
+    this.setTool('select');
     this.select(pasted.map((o) => o.id));
   }
 
@@ -1238,6 +1242,7 @@ class Editor {
     if (!sel.length) return;
     const red = redLineAt(this.bm, sel[0].time);
     const measure = red.beatLength * red.meter;
+    if (!(measure > 0 && Number.isFinite(measure))) return this.toast('The red line here has no usable BPM to clone by.', 'error');
     const length = Math.max(...sel.map((o) => objectEndTime(this.bm, o))) - sel[0].time;
     const delta = Math.round(measure * (Math.floor((length + 1) / measure) + 1));
     const copies = structuredClone(sel).map((o) => {
@@ -1432,10 +1437,9 @@ function fitInPlayfield(objs: HitObject[]) {
 
 export function reverseSliderPath(s: Slider) {
   const path = getSliderPath(s);
-  let verts = sliderVertices(s);
+  const verts = clipVertices(s);
   // Pin the last control point to the actual (clipped) end so the reversed slider starts where this one ended.
   const end = path.positionAt(1);
-  if (s.curveType === 'B') verts = clipBezier(verts, s.length);
   verts[verts.length - 1] = { x: Math.round(end.x), y: Math.round(end.y) };
   verts.reverse();
   s.x = verts[0].x;

@@ -139,7 +139,7 @@ export function Playfield() {
     const syncMods = (e: ModKeys) => {
       if (!mode) return;
       const t = touchMods.get();
-      mode.mods = { shift: e.shiftKey || t.shift, alt: e.altKey || t.alt, ctrl: e.ctrlKey || e.metaKey || t.ctrl };
+      mode.mods = { shift: e.shiftKey || t.shift, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey || t.ctrl };
     };
     // Edge scroll: while a drag is held near the top or bottom edge, move through the song and keep the drag under the
     // cursor (the pointer is captured, so it keeps reporting past the canvas).

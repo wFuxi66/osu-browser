@@ -51,7 +51,7 @@ function AiModDialog() {
   const ed = useEditor();
   const [tab, setTab] = useState<(typeof AIMOD_TABS)[number]>('All');
   const [distanceSnap, setDistanceSnap] = useState(false);
-  const issues = useMemo(() => runAiMod(ed.project!, ed.bm, distanceSnap), [ed.contentRev, ed.diffIndex, distanceSnap, ed.bm.editor.distanceSpacing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const issues = useMemo(() => runAiMod(ed.project!, ed.bm, distanceSnap), [ed.contentRev, ed.diffIndex, distanceSnap, ed.bm.editor.distanceSpacing]);
   const shown = issues.filter((i) => tab === 'All' || i.category === tab);
   const close = () => ed.openDialog(null);
   return (
@@ -99,7 +99,7 @@ const OTHER_CONTROLS: [string, [string, string][]][] = [
   ]],
 ];
 
-// Touch screens: the gestures standing in for the mouse and the held keys (see src/ui/touch.ts).
+// Touch screens: the gestures standing in for the mouse (see src/ui/touch.ts).
 const TOUCH_CONTROLS: [string, [string, string][]] = ['Touch', [
   ['Tap', 'Click: select, or place with a placement tool'], ['Drag (placing)', 'Aim; the object goes where the finger lifts'],
   ['Drag empty space (select)', 'Move the selection'], ['Long press an object', 'Add it to the selection, or take it out'],
@@ -107,7 +107,7 @@ const TOUCH_CONTROLS: [string, [string, string][]] = ['Touch', [
   ['Double tap', 'Jump to the object; red node while placing a slider'], ['Two-finger swipe', 'Seek'],
   ['Pinch (playfield)', 'Distance spacing'], ['Pinch (timeline)', 'Zoom'], ['Long press + drag', 'Add a box to the selection'],
   ['Two / three-finger tap', 'Undo / redo'], ['Jog strip', 'Drag to step through the beat ticks'],
-  ['… button', 'Sticky Ctrl (multi-select), Alt (distance snap) and Shift'],
+  ['Toolbox', 'Every other tool; Choose picks which ones stay on screen'],
 ]];
 
 function ShortcutsDialog() {

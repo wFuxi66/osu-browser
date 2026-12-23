@@ -24,7 +24,7 @@ import { TimingScreen, TimingTopRight } from './TimingScreen';
 import { StageBackground } from './StageBackground';
 import { shortcutOf } from '../keybinds';
 import { design } from '../storyboard/design';
-import { usePhone, useTouch, useTouchMods } from '../../ui/touch';
+import { usePhone, useTouch } from '../../ui/touch';
 import { inputBox } from '../../ui/prompt';
 
 /** The stable editor layout: menu strip, then a full-window stage with the panels laid over the playfield. */
@@ -153,10 +153,9 @@ function ComposeTopRight() {
   );
 }
 
-/** Alt held on the keyboard or on the touch bar. */
+/** Alt held on the keyboard. */
 function useAltHeld() {
   const [held, setHeld] = useState(false);
-  const touchAlt = useTouchMods().alt;
   useEffect(() => {
     const key = (e: KeyboardEvent) => setHeld(e.altKey);
     const blur = () => setHeld(false);
@@ -169,7 +168,7 @@ function useAltHeld() {
       window.removeEventListener('blur', blur);
     };
   }, []);
-  return held || touchAlt;
+  return held;
 }
 
 /** "Beat Snap Divisor:" slider with stable's 1/1 … 1/16 stops. */

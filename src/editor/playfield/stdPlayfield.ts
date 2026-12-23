@@ -33,7 +33,8 @@ type Drag =
   /** `pick`: the slider edge a click (no drag) targets for hitsounding. */
   | { kind: 'move'; start: Vec2; anchor: HitObject; anchorStart: Vec2; originals: Map<number, HitObject>; moved: boolean; pick?: { id: number; edge: number } }
   | { kind: 'box'; start: Vec2; end: Vec2; additive: boolean }
-  | { kind: 'point'; slider: Slider; index: number; moved: boolean; pick?: { id: number; edge: number } }
+  /** `twin`: the other half of a red point, moved along with it (-1 for a white one). */
+  | { kind: 'point'; slider: Slider; index: number; twin?: number; moved: boolean; pick?: { id: number; edge: number } }
   /** A selection box handle; `pivot` is where rotation turns around, `objs` the selection and `originals` their copies. */
   | { kind: 'transform'; handle: Handle; start: Vec2; box: Box; pivot: Vec2; objs: HitObject[]; originals: Map<number, HitObject>; moved: boolean }
   /** A desktop placement drag: the slider or spinner is in `editor.placing`, `from` is where the pointer went down. */
@@ -299,7 +300,7 @@ export class StdPlayfield {
     ctx.restore();
   }
 
-  private hitAnimation(o: HitObject, t: number, endTime: number) {
+  private hitAnimation(t: number, endTime: number) {
     // Returns a scale factor for the "explode" after hit when hit animations are on.
     if (!editor.prefs.showHitAnimations || t <= endTime) return 1;
     return 1 + Math.min(1, (t - endTime) / 240) * 0.4;
@@ -308,7 +309,7 @@ export class StdPlayfield {
   private drawCircle(ctx: CanvasRenderingContext2D, v: View, o: HitObject, t: number, alpha: number, selected: boolean) {
     const p = editor.processed;
     const pos = toScreen(v, stackedPosition(o, p));
-    const s = this.hitAnimation(o, t, o.time);
+    const s = this.hitAnimation(t, o.time);
     const info = p.info.get(o.id);
     drawHitCircle(ctx, pos.x, pos.y, p.radius * v.scale * s, this.comboColour(o), alpha, String(info?.comboNumber ?? ''), selected);
   }
@@ -367,7 +368,7 @@ export class StdPlayfield {
     // Head circle (hidden once the slider has started when hit animations are on)
     const head = toS({ x: o.x, y: o.y });
     if (!(editor.prefs.showHitAnimations && t > o.time + 240)) {
-      const s = this.hitAnimation(o, t, o.time);
+      const s = this.hitAnimation(t, o.time);
       const headAlpha = editor.prefs.showHitAnimations && t > o.time ? alpha * (1 - (t - o.time) / 240) : alpha;
       drawHitCircle(ctx, head.x, head.y, r * s, colour, headAlpha, String(info.comboNumber), false, true);
     }
@@ -806,9 +807,10 @@ export class StdPlayfield {
       const q = d.index === 0 ? clampToPlayfield(this.snapNonHead(p)) : this.snapNonHead(p);
       const verts = [{ x: s.x, y: s.y }, ...s.points];
       const old = verts[d.index];
-      // Moving a red anchor moves both of its duplicate points (the hit test can land on either one).
+      // Moving a red anchor moves both of its duplicate points (the hit test can land on either one). Decided once: a
+      // white point dragged across its neighbour must not pick it up.
       const same = (i: number) => i > 0 && i < verts.length && verts[i].x === old.x && verts[i].y === old.y;
-      const twin = same(d.index + 1) ? d.index + 1 : same(d.index - 1) ? d.index - 1 : -1;
+      const twin = (d.twin ??= same(d.index + 1) ? d.index + 1 : same(d.index - 1) ? d.index - 1 : -1);
       verts[d.index] = q;
       if (twin >= 0) verts[twin] = { ...q };
       s.x = verts[0].x;
@@ -1103,7 +1105,8 @@ export class StdPlayfield {
     const onBody = getSliderPath(s).points.some((q) => dist(q, p) < editor.processed.radius);
     if (bestI < 0 || (bestD > 12 && !onBody)) return false;
     const insert = () => {
-      verts.splice(bestI, 0, this.snapNonHead(p));
+      // Where it was clicked: snapped to the grid, it could land on the next point and turn it red.
+      verts.splice(bestI, 0, { x: Math.round(p.x), y: Math.round(p.y) });
       s.points = verts.slice(1);
       // Like stable, an anchor added to a straight slider makes a perfect curve; a fourth one makes it bezier.
       if (s.curveType !== 'C') s.curveType = verts.length === 3 ? 'P' : 'B';
@@ -1113,7 +1116,7 @@ export class StdPlayfield {
       editor.beginChange();
       insert();
       editor.touch();
-      this.drag = { kind: 'point', slider: s, index: bestI, moved: true };
+      this.drag = { kind: 'point', slider: s, index: bestI, twin: -1, moved: true };
     } else editor.commit(insert);
     return true;
   }

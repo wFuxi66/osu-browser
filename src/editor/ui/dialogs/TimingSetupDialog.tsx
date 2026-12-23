@@ -33,7 +33,7 @@ export function TimingSetupDialog() {
   const initialFocus = useMemo(() => {
     const cur = bm.timingPoints.indexOf(controlPointAt(bm, music.time));
     return points.find((p) => p.orig === cur)?.key ?? points[0]?.key ?? null;
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
   const [selected, setSelected] = useState<Set<number>>(() => new Set(initialFocus !== null ? [initialFocus] : []));
   const [focus, setFocus] = useState<number | null>(initialFocus);
   const [leftTab, setLeftTab] = useState<(typeof LEFT_TABS)[number]>('Timing');

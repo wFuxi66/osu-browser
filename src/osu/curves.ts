@@ -310,10 +310,28 @@ export function autoCurveType(vertices: Vec2[]): CurveType {
 }
 
 /**
- * The control points of a bezier slider's drawn part only. A slider's points usually run a little past its length, and
- * just moving the last one back onto the drawn end would bend the whole last segment.
+ * A slider's points for its drawn part only. They usually run a little past its length, and just moving the last one
+ * back onto the drawn end would bend the whole last segment. (Catmull sliders of old maps keep all of theirs.)
  */
-export function clipBezier(verts: Vec2[], length: number): Vec2[] {
+export function clipVertices(s: Slider): Vec2[] {
+  const verts = sliderVertices(s);
+  if (s.curveType === 'C') return verts;
+  if (s.curveType === 'L') {
+    let len = 0;
+    const past = verts.findIndex((p, i) => i > 0 && (len += dist(p, verts[i - 1])) >= s.length);
+    return past < 0 ? verts : verts.slice(0, past + 1);
+  }
+  const arc = s.curveType === 'P' && verts.length === 3 ? circularArcProperties(verts) : null;
+  if (!arc) return clipBezier(verts, s.length);
+  // An arc keeps its middle point, unless that lies past the drawn end.
+  const angle = (Math.atan2(verts[1].y - arc.centre.y, verts[1].x - arc.centre.x) - arc.thetaStart) * arc.direction;
+  const toMiddle = ((angle + 4 * Math.PI) % (2 * Math.PI)) * arc.radius;
+  if (toMiddle < s.length) return verts;
+  const mid = getSliderPath(s).positionAt(0.5);
+  return [verts[0], { x: Math.round(mid.x), y: Math.round(mid.y) }, verts[2]];
+}
+
+function clipBezier(verts: Vec2[], length: number): Vec2[] {
   const lengthOf = (seg: Vec2[]) => approximateBezier(seg).reduce((sum, p, i, all) => (i ? sum + dist(p, all[i - 1]) : 0), 0);
   // De Casteljau: the points of the curve from 0 to t.
   const until = (seg: Vec2[], t: number) => {
@@ -326,6 +344,8 @@ export function clipBezier(verts: Vec2[], length: number): Vec2[] {
   for (let from = 0, i = 1; i <= verts.length; i++) {
     // A red point (the same point twice) ends a segment.
     if (i < verts.length && (verts[i].x !== verts[i - 1].x || verts[i].y !== verts[i - 1].y)) continue;
+    // Nothing visible is left after the last red point.
+    if (out.length > 1 && left < 1) break;
     const seg = verts.slice(from, i);
     const len = lengthOf(seg);
     from = i;

@@ -54,16 +54,20 @@ export function canvasDpr() {
 export interface TouchMods {
   shift: boolean;
   ctrl: boolean;
-  alt: boolean;
 }
 
-let mods: TouchMods = { shift: false, ctrl: false, alt: false };
+const NO_MODS: TouchMods = { shift: false, ctrl: false };
+let mods = NO_MODS;
 
 /** Modifier keys held down from the touch toolbar; they stay on until tapped again. */
 export const touchMods = {
   get: () => mods,
   toggle(k: keyof TouchMods) {
     mods = { ...mods, [k]: !mods[k] };
+    emit();
+  },
+  clear() {
+    mods = NO_MODS;
     emit();
   },
 };
@@ -187,7 +191,7 @@ export class TouchGesture {
 
   /**
    * Call when LONG_PRESS_MS may have passed; returns true when it fired the long press. Not while previewing a
-   * placement: a finger resting to aim would otherwise right-click, which drops the placement tool.
+   * placement: a finger resting to aim would otherwise right-click, which toggles New Combo.
    */
   tick(now: number): boolean {
     if (this.state !== 'pending' || this.moved) return false;

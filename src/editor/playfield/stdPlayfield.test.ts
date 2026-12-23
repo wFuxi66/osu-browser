@@ -146,3 +146,40 @@ it('adding a point by Ctrl+click drags it, in one undo step, and removing it giv
   expect(s.curveType).toBe('P');
   expect(s.length).toBeCloseTo(length, 0);
 });
+
+it('a point dragged across the next one leaves it where it is', () => {
+  click(96, 96);
+  press(192, 96);
+  pf.pointerUp();
+  press(192, 96, 2);
+  const s = sliders()[0];
+  editor.setTool('select');
+  editor.select([s.id]);
+  editor.prefs.gridSnap = true;
+  editor.setGridSize(32);
+  pf.mods = { shift: false, alt: false, ctrl: true };
+  press(150, 100);
+  const tail = { ...s.points[1] };
+  pf.pointerMove(tail);
+  pf.pointerMove({ x: 160, y: 192 });
+  pf.pointerUp();
+  pf.mods = { shift: false, alt: false, ctrl: false };
+  editor.prefs.gridSnap = false;
+  expect(s.points).toEqual([{ x: 160, y: 192 }, tail]);
+});
+
+it.each([
+  ['arc', 'P', [[256, 40], [420, 192]], 0.35],
+  ['polyline', 'L', [[180, 100], [180, 200], [300, 200]], 0.4],
+  ['bezier ending just past a red point', 'B', [[200, 100], [200, 100], [300, 260]], 0.35],
+] as const)('reversing a shortened %s keeps its shape', async (_name, curveType, points, part) => {
+  const { reverseSliderPath } = await import('../store');
+  const { getSliderPath } = await import('../../osu/curves');
+  const s = { kind: 'slider', id: 1, x: 100, y: 100, curveType, points: points.map(([x, y]) => ({ x, y })), length: 0, slides: 1, edgeSounds: [0, 0], edgeSets: [] } as unknown as Slider;
+  s.length = getSliderPath(s).rawLength * part;
+  const at = (x: Slider, t: number) => ({ ...getSliderPath(x).positionAt(t) });
+  const before = [0, 0.25, 0.5, 0.75, 1].map((t) => at(s, t));
+  reverseSliderPath(s);
+  const after = [1, 0.75, 0.5, 0.25, 0].map((t) => at(s, t));
+  before.forEach((p, i) => expect(Math.hypot(p.x - after[i].x, p.y - after[i].y)).toBeLessThan(2.5));
+});

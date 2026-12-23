@@ -37,7 +37,7 @@ function useLivePreview(applyFn: () => void, deps: unknown[]) {
     }
     applyFn();
     editor.touch();
-  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  }, deps);
   return {
     ok: () => {
       editor.endChange();
@@ -169,6 +169,7 @@ export function StreamDialog() {
   const convert = () => {
     const bm = ed.bm;
     const created: HitObject[] = [];
+    const ids = new Set<number>();
     for (const s of sliders) {
       if (s.kind !== 'slider') continue;
       const span = sliderSpanDuration(bm, s);
@@ -176,7 +177,9 @@ export function StreamDialog() {
       const step = by === 'count' ? total / Math.max(1, count - 1) : beatLengthAt(bm, s.time) / divisor;
       // By distance snap: a circle each tick, but the snap's distance apart along the slider, so it may end sooner or later.
       const spans = by === 'distance' ? expectedDistance(s.time, s.time + step) / s.length : step / span;
-      if (!(spans > 0)) continue;
+      // No distance to go by (a zero distance spacing or slider length): it stays a slider.
+      if (!(spans > 0 && Number.isFinite(spans))) continue;
+      ids.add(s.id);
       for (let i = 0; i * spans <= s.slides + 1 / span; i++) {
         const t = s.time + i * step;
         const pos = sliderPositionAtSpan(s, Math.min(s.slides, i * spans));
@@ -195,7 +198,6 @@ export function StreamDialog() {
         });
       }
     }
-    const ids = new Set(sliders.map((s) => s.id));
     ed.commit((b) => {
       b.hitObjects = b.hitObjects.filter((o) => !ids.has(o.id));
       b.hitObjects.push(...created);
@@ -338,7 +340,7 @@ export function MergerDialog() {
   const [o, setO] = useState(lastMerge);
   const set = (p: Partial<MergeOptions>) => setO((s) => (lastMerge = { ...s, ...p }));
   const selected = ed.selectedObjects;
-  const plan = useMemo(() => planMerge(selected, o), [ed.contentRev, ed.rev, o]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plan = useMemo(() => planMerge(selected, o), [ed.contentRev, ed.rev, o]);
   const merge = () => {
     ed.commit((b) => applyMerge(b, plan));
     ed.select(plan.merged.map((s) => s.id));
@@ -603,7 +605,7 @@ export function NotepadDialog({ kind }: { kind: 'osu' | 'osb' }) {
     };
     if (blob) void blob.text().then(load);
     else load('[Events]\n//Background and Video events\n//Storyboard Layer 0 (Background)\n//Storyboard Layer 1 (Fail)\n//Storyboard Layer 2 (Pass)\n//Storyboard Layer 3 (Foreground)\n//Storyboard Layer 4 (Overlay)\n//Storyboard Sound Samples\n');
-  }, [kind, osbName]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kind, osbName]);
   const dirty = text !== saved;
   const save = () => {
     if (kind === 'osu') {

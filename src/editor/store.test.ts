@@ -187,3 +187,38 @@ it('Clone lands after the selection, on the same beat of the measure', async () 
   editor.cloneSelection();
   expect(editor.selectedObjects[0].time).toBe(4000);
 });
+
+it('paste and select all drop a half-placed slider instead of hiding it', async () => {
+  await editor.openProject(project([14]));
+  editor.commit((b) => void (b.hitObjects = [circle(9001, 1000)] as unknown as typeof b.hitObjects));
+  editor.select([9001]);
+  editor.copy();
+  for (const act of [() => editor.paste(), () => editor.selectAll()]) {
+    editor.setTool('slider');
+    editor.placing = { kind: 'slider', time: 1000, vertices: [{ x: 0, y: 0 }], slides: 1 } as unknown as typeof editor.placing;
+    act();
+    expect(editor.placing).toBeNull();
+    expect(editor.tool).toBe('select');
+  }
+});
+
+it('Clone does nothing on a red line without a BPM', async () => {
+  await editor.openProject(project([14]));
+  editor.commit((b) => {
+    b.timingPoints = [{ time: 0, beatLength: 0, meter: 4, sampleSet: 0, sampleIndex: 0, volume: 60, uninherited: true, kiai: false, omitFirstBarLine: false }];
+    b.hitObjects = [circle(9001, 1000)] as unknown as typeof b.hitObjects;
+  });
+  editor.select([9001]);
+  editor.cloneSelection();
+  expect(editor.bm.hitObjects).toHaveLength(1);
+});
+
+it('leaving while holding an object that did not move has nothing to save', async () => {
+  await editor.openProject(project([14]));
+  editor.dirty = false;
+  prompt.answer = 'cancel';
+  editor.beginChange();
+  await editor.exitEditor();
+  prompt.answer = 'yes';
+  expect(editor.hasProject).toBe(false);
+});

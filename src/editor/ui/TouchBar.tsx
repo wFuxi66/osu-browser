@@ -233,7 +233,9 @@ export function ContextBar({ children }: { children?: ReactNode }) {
     );
   }
 
-  const pinned = ed.prefs.touchTools.filter((id) => TOOLS.has(id));
+  // Saved settings are read back unchecked.
+  const saved = Array.isArray(ed.prefs.touchTools) ? ed.prefs.touchTools : DEFAULT_PREFS.touchTools;
+  const pinned = [...new Set(saved)].filter((id) => TOOLS.has(id));
   const pin = (id: string) => {
     if (pinned.includes(id)) ed.setPrefs({ touchTools: pinned.filter((p) => p !== id) });
     else if (pinned.length < MAX_PINNED) ed.setPrefs({ touchTools: [...pinned, id] });
@@ -307,6 +309,8 @@ export function NodeMenuPopup() {
 export function StepMods() {
   const touch = useTouch();
   const mods = useTouchMods();
+  // Compose has no button to let go of them.
+  useEffect(() => () => touchMods.clear(), []);
   if (!touch) return null;
   return (
     <div className="tm-mods">

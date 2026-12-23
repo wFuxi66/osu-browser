@@ -196,11 +196,12 @@ describe('processing', () => {
 
 describe('reversing a bezier whose points run past its length', () => {
   it('keeps its shape', async () => {
-    const { clipBezier, computeRawPath, dist } = await import('./curves');
+    const { clipVertices, computeRawPath, dist } = await import('./curves');
+    const slider = (length: number) => ({ curveType: 'B', x: verts[0].x, y: verts[0].y, points: verts.slice(1), length }) as Slider;
     const verts = [{ x: 50, y: 300 }, { x: 120, y: 60 }, { x: 120, y: 60 }, { x: 200, y: 380 }, { x: 330, y: 20 }, { x: 420, y: 260 }];
     const whole = computeRawPath('B', verts);
     const full = whole.reduce((n, p, i) => (i ? n + dist(p, whole[i - 1]) : 0), 0);
-    const clipped = clipBezier(verts, full - 60);
+    const clipped = clipVertices(slider(full - 60));
     const path = computeRawPath('B', clipped);
     expect(path.reduce((n, p, i) => (i ? n + dist(p, path[i - 1]) : 0), 0)).toBeCloseTo(full - 60, -1);
     // Every point of the clipped curve lies on the original one.
@@ -212,6 +213,6 @@ describe('reversing a bezier whose points run past its length', () => {
     }))));
     expect(off).toBeLessThan(1.5);
     // Nothing to clip: the points stay as they are.
-    expect(clipBezier(verts, full + 5)).toEqual(verts);
+    expect(clipVertices(slider(full + 5))).toEqual(verts);
   });
 });
